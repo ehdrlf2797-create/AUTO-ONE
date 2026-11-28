@@ -15,7 +15,13 @@ for (const baseURL of urls) {
     await page.locator('#saveAllResultsBtn').click();
     await expect(page.locator('#saveAllResultsBtn')).toBeDisabled();
 
-    await expect(page.locator('#statDrawCount')).not.toHaveText('-', { timeout: 60_000 });
+    test.setTimeout(120_000);
+    const status = page.locator('#dataStatus');
+    await expect.poll(async () => (await status.innerText()).trim(), { timeout: 90_000 }).not.toContain('연결 중');
+    const statusText = await status.innerText();
+    const statusDetail = await status.getAttribute('title');
+    console.log('LUCKY645 data readiness:', statusText, statusDetail);
+    expect(statusText, statusDetail || 'historical data is incomplete').toMatch(/회 전체/);
     await page.locator('#sideNav button[data-page="saved"]').click();
     await page.locator('#savedBacktestRange').selectOption('100');
     await page.locator('#runSavedBacktestBtn').click();
