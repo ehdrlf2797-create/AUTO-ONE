@@ -8,13 +8,14 @@ const vm = require('node:vm');
 const historyHelpers = require('../assets/research-history.js');
 
 const appSource = fs.readFileSync(path.join(__dirname, '../assets/app.js'), 'utf8');
+const reportStart = appSource.indexOf('function loadResearchReport()');
 const historyStart = appSource.indexOf('function loadResearchHistory(');
 const candidateStart = appSource.indexOf('function loadResearchCandidates()', historyStart);
 const persistStart = appSource.indexOf('function persistResearchState()', candidateStart);
 const resultsStart = appSource.indexOf('function renderResearchResults()', persistStart);
 const summaryStart = appSource.indexOf('function researchReportSummary(', resultsStart);
 const renderHistoryStart = appSource.indexOf('function renderResearchHistory()', summaryStart);
-assert.ok(historyStart >= 0 && candidateStart > historyStart && persistStart > candidateStart);
+assert.ok(reportStart >= 0 && historyStart > reportStart && candidateStart > historyStart && persistStart > candidateStart);
 assert.ok(resultsStart > persistStart && summaryStart > resultsStart && renderHistoryStart > summaryStart);
 
 function makeReport(index) {
@@ -58,6 +59,10 @@ function contextWithStorage(initial = {}) {
     researchHistory: [],
     researchCandidates: [],
     researchCompareRunId: '',
+    elements: new Map(['researchStrategyResults','researchMonteCarloResults','researchStrategySummary','researchMonteCarloSummary'].map(id => [id, { innerHTML: '', textContent: '', className: '' }])),
+    $(id) { return this.elements.get(id) || null; },
+    formatNumber(value) { return Number(value || 0).toLocaleString('ko-KR'); },
+    escapeHtml(value) { return String(value).replace(/[&<>\"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch])); },
     toast() {},
     Number,
     String,
@@ -67,12 +72,13 @@ function contextWithStorage(initial = {}) {
   };
   vm.createContext(context);
   vm.runInContext(
-    appSource.slice(historyStart, candidateStart) +
+    appSource.slice(reportStart, candidateStart) +
     appSource.slice(persistStart, resultsStart) +
+    appSource.slice(resultsStart, summaryStart) +
     appSource.slice(summaryStart, renderHistoryStart),
     context
   );
-  return { context, storage, data };
+  return { context, storage, data, elements: context.elements };
 }
 
 test('legacy last-report storage is migrated into research history', () => {
@@ -84,7 +90,7 @@ test('legacy last-report storage is migrated into research history', () => {
   assert.equal(history[0].runId, 'run-0');
 });
 
-test('research run archive is newest-first and capped at twelve records', () => {
+test('loadResearchReport normalizes numeric strings and safely renders records without Monte Carlo details', () => {\n  const report = makeReport(0);\n  report.evaluation.strategies[0].averageMatches = '0.82';\n  report.evaluation.strategies[0].baselineAverage = '0.8';\n  report.evaluation.strategies[0].delta = '0.02';\n  report.evaluation.strategies[0].zScore = '0.5';\n  const { context, elements } = contextWithStorage({ report: JSON.stringify(report) });\n  context.researchReport = context.loadResearchReport();\n  assert.equal(typeof context.researchReport.evaluation.strategies[0].averageMatches, 'number');\n  assert.equal(context.researchReport.evaluation.strategies[0].averageMatches, 0.82);\n  assert.equal(context.researchReport.monteCarlo, null);\n  context.renderResearchResults();\n  assert.match(elements.get('researchMonteCarloResults').textContent, /검증 가능한 몬테카를로 상세 결과가 없습니다/);\n  assert.match(elements.get('researchStrategyResults').innerHTML, /장기 빈도/);\n});\n\ntest('loadResearchReport rejects malformed saved metrics without deleting the original data', () => {\n  const report = makeReport(0);\n  report.evaluation.strategies[0].averageMatches = null;\n  const raw = JSON.stringify(report);\n  const { context, data } = contextWithStorage({ report: raw });\n  assert.equal(context.loadResearchReport(), null);\n  assert.equal(data.get('report'), raw);\n});\n\ntest('research run archive is newest-first and capped at twelve records', () => {
   const { context } = contextWithStorage();
   for (let index = 0; index < 15; index++) context.recordResearchRun(makeReport(index));
   assert.equal(context.researchHistory.length, 12);
@@ -128,7 +134,7 @@ function validReport(id, createdAt) {
   };
 }
 
-test('validates the exported research archive schema and normalizes timestamps', () => {
+function validMonteCarlo() {\n  const attempts = 10;\n  const numberCounts = Array(46).fill(0);\n  for (let number = 1; number <= 6; number++) numberCounts[number] = 10;\n  return {\n    attempts, numberCounts, matchCounts: [10, 0, 0, 0, 0, 0, 0],\n    groupedObserved: [10, 0, 0, 0], groupedExpected: [10, 0, 0, 0],\n    totalSelections: 60, expectedPerNumber: 60 / 45, chiSquare: 0\n  };\n}\n\ntest('normalizes report Monte Carlo totals and rejects inconsistent distributions', () => {\n  const report = validReport('monte-ok', '2026-11-18T00:00:00.000Z');\n  report.monteCarlo = validMonteCarlo();\n  report.monteCarlo.attempts = '10';\n  const normalized = archive.normalizeReport(report);\n  assert.equal(normalized.monteCarlo.attempts, 10);\n  assert.equal(normalized.monteCarlo.totalSelections, 60);\n  const invalid = validReport('monte-bad', '2026-11-18T00:00:00.000Z');\n  invalid.monteCarlo = validMonteCarlo();\n  invalid.monteCarlo.groupedObserved = [9, 0, 0, 0];\n  assert.equal(archive.normalizeReport(invalid).monteCarlo, null);\n});\n\ntest('normalizes and bounds research candidates and merges by stable strategy ID', () => {\n  const rows = archive.normalizeCandidates([\n    { id: 'candidate-a', label: '전략 A', testCount: '250', delta: '0.02', zScore: '3.6', createdAt: '2026-11-18T00:00:00.000Z' },\n    { id: 'candidate-a', label: '중복 전략', delta: 0.03 },\n    { id: 'x'.repeat(129), label: '너무 긴 ID' },\n    { id: 'candidate-b', label: '전략 B', delta: 99 }\n  ]);\n  assert.equal(rows.length, 2);\n  assert.equal(rows[0].testCount, 250);\n  assert.equal(rows[0].delta, 0.02);\n  assert.equal(rows[1].delta, 0);\n  const merged = archive.mergeCandidates(rows, [{ id: 'candidate-a', label: '로컬 최신본', delta: 0.04 }]);\n  assert.equal(merged.length, 2);\n  assert.equal(merged[0].label, '로컬 최신본');\n});\n\ntest('validates stored research backup snapshots before allowing restore', () => {\n  const report = validReport('backup-a', '2026-11-18T00:00:00.000Z');\n  const backup = archive.normalizeBackup({\n    userId: 'user-a', createdAt: '2026-11-19T00:00:00.000Z',\n    runs: [report], report, candidates: [{ id: 'candidate-a', label: '전략 A', delta: 0.02 }]\n  });\n  assert.equal(backup.userId, 'user-a');\n  assert.equal(backup.runs[0].runId, 'backup-a');\n  assert.equal(backup.candidates.length, 1);\n  assert.throws(() => archive.normalizeBackup({\n    createdAt: '2026-11-19T00:00:00.000Z', runs: [{ version: 99 }]\n  }));\n});\n\ntest('validates the exported research archive schema and normalizes timestamps', () => {
   const rows = archive.normalizeArchive({
     schema: 'lucky645-research-history-v1',
     runs: [validReport('run-a', '2026-11-18T00:00:00.000Z')]
