@@ -550,7 +550,7 @@ test('account-owned browser records use isolated namespaces and migrate legacy d
 
 test('account storage module migrates legacy data once and isolates accounts', () => {
   const storage = new Map([
-    ['lucky645_saved','legacy-ticket-data'],
+    ['lucky645_saved::local','local-ticket-data'],
     ['lucky645_simulation_history_v1','legacy-sim-data']
   ]);
   const localStorage = {
@@ -569,8 +569,9 @@ test('account storage module migrates legacy data once and isolates accounts', (
   });
 
   assert.equal(scope.activate('account-A'),true);
-  assert.equal(storage.get('lucky645_saved::account-A'),'legacy-ticket-data');
+  assert.equal(storage.get('lucky645_saved::account-A'),'local-ticket-data');
   assert.equal(storage.get('lucky645_simulation_history_v1::account-A'),'legacy-sim-data');
+  assert.equal(storage.has('lucky645_saved::local'),false);
   assert.equal(storage.has('lucky645_saved'),false);
 
   activeUser='account-A';
@@ -587,10 +588,11 @@ test('account storage module migrates legacy data once and isolates accounts', (
   activeUser='account-B';
   assert.equal(scope.get('lucky645_saved'),'account-B-ticket');
   assert.equal(scope.key('unscoped'),'unscoped');
+  assert.equal(scope.activate('account-A'),true);
 });
 
 test('account storage migration failure preserves legacy data and does not mark the account as initialized', () => {
-  const storage = new Map([['lucky645_saved','legacy-ticket-data']]);
+  const storage = new Map([['lucky645_saved::local','local-ticket-data']]);
   let failScopedWrite = true;
   const localStorage = {
     getItem:key=>storage.has(key)?storage.get(key):null,
@@ -610,11 +612,12 @@ test('account storage migration failure preserves legacy data and does not mark 
   });
 
   assert.equal(scope.activate('account-A'),false);
-  assert.equal(storage.get('lucky645_saved'),'legacy-ticket-data');
+  assert.equal(storage.get('lucky645_saved::local'),'local-ticket-data');
   assert.equal(storage.has('seen'),false);
   failScopedWrite=false;
   assert.equal(scope.activate('account-A'),true);
-  assert.equal(storage.get('lucky645_saved::account-A'),'legacy-ticket-data');
+  assert.equal(storage.get('lucky645_saved::account-A'),'local-ticket-data');
+  assert.equal(storage.has('lucky645_saved::local'),false);
   assert.equal(storage.has('lucky645_saved'),false);
 });
 
