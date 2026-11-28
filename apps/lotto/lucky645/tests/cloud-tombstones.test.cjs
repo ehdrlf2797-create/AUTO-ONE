@@ -33,7 +33,8 @@ function createHarness(rawValue = '[]') {
       '\nthis.normalizeCloudTombstone = normalizeCloudTombstone;' +
       '\nthis.normalizeCloudTombstones = normalizeCloudTombstones;' +
       '\nthis.loadCloudTombstones = loadCloudTombstones;' +
-      '\nthis.persistCloudTombstones = persistCloudTombstones;',
+      '\nthis.persistCloudTombstones = persistCloudTombstones;' +
+      '\nthis.mergeCloudTombstones = mergeCloudTombstones;',
     context
   );
   return {context, storage};
@@ -107,6 +108,59 @@ test('loads malformed local arrays safely without mutating their raw source', ()
   assert.equal(rows.length, 1);
   assert.equal(rows[0].record_key, 'saved-a');
   assert.equal(harness.storage.value, raw);
+});
+
+test('merges only valid remote Supabase deletion markers with local tombstones', () => {
+  const harness = createHarness();
+  const local = [{
+    category: 'saved_combination',
+    record_key: 'saved-a',
+    deleted_at: '2026-11-28T00:00:00.000Z'
+  }];
+  const remote = [
+    {
+      category: 'saved_combination',
+      record_key: 'saved-a',
+      deleted_at: '2026-11-28T02:00:00.000Z',
+      payload: {numbers_key: '6-5-4-3-2-1'}
+    },
+    {
+      category: 'check_history',
+      record_key: 'history-a',
+      deleted_at: '2026-11-28T03:00:00.000Z',
+      payload: {}
+    },
+    {
+      category: 'unknown',
+      record_key: 'saved-b',
+      deleted_at: '2026-11-28T04:00:00.000Z',
+      payload: {numbers_key: '1-2-3-4-5-6'}
+    },
+    {
+      category: 'saved_combination',
+      record_key: 'saved-c',
+      deleted_at: 'not-a-date',
+      payload: {numbers_key: '1-2-3-4-5-6'}
+    },
+    null
+  ];
+  const rows = harness.context.mergeCloudTombstones(local, remote);
+
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].record_key, 'saved-a');
+  assert.equal(rows[0].deleted_at, '2026-11-28T02:00:00.000Z');
+  assert.equal(rows[0].numbers_key, '1-2-3-4-5-6');
+  assert.equal(rows[1].category, 'check_history');
+});
+
+test('performCloudSync consumes normalized local and remote tombstone rows', () => {
+  const start = appSource.indexOf('async function performCloudSync() {');
+  const end = appSource.indexOf('\\nasync function ', start + 10);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const syncSource = appSource.slice(start, end);
+  assert.match(syncSource, /mergeCloudTombstones\\(loadCloudTombstones\\(\\), remote\\)/);
+  assert.doesNotMatch(syncSource, /\\(remote\\|\\|\\[\\]\\)\\.filter\\(row=>row\\.deleted_at\\)/);
 });
 
 test('persists only normalized tombstones and remains bounded', () => {
