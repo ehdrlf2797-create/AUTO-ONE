@@ -7,13 +7,18 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 
 const appSource = fs.readFileSync(path.join(__dirname, '../assets/app.js'), 'utf8');
+const normalizeStart = appSource.indexOf('function normalizeCloudSession(');
+const normalizeEnd = appSource.indexOf('\nfunction loadCloudSession(', normalizeStart);
+const normalizeSource = appSource.slice(normalizeStart, normalizeEnd);
+const bootEnd = appSource.indexOf('\nfunction reloadAccountScopedState(', normalizeStart);
+const bootSource = appSource.slice(normalizeStart, bootEnd);
 const functionStart = appSource.indexOf('async function cloudAccessToken() {');
 const functionEnd = appSource.indexOf('\nfunction renderCloudAuth(', functionStart);
 
 assert.notEqual(functionStart, -1, 'cloudAccessToken must exist in app.js');
 assert.notEqual(functionEnd, -1, 'cloudAccessToken must end before renderCloudAuth');
 
-const functionSource = appSource.slice(functionStart, functionEnd);
+const functionSource = normalizeSource + '\n' + appSource.slice(functionStart, functionEnd);
 
 function createHarness({ session, storedSession, authError, beforeAuthFailure } = {}) {
   const storage = {
@@ -63,9 +68,59 @@ function invalidRefreshError() {
   return error;
 }
 
+
+
+function loadBootSession(rawValue) {
+  const storage = {
+    value: rawValue,
+    getItem(key) { return key === 'lucky645_cloud_session_v1' ? this.value : null; }
+  };
+  const context = {
+    CLOUD_SESSION_KEY: 'lucky645_cloud_session_v1',
+    localStorage: storage
+    // Intentionally do not define accountStorage or appStorageGet: startup
+    // restores the unscoped auth session before account storage is constructed.
+  };
+  vm.runInNewContext(bootSource + '\nthis.loadCloudSession = loadCloudSession;', context);
+  return {session: context.loadCloudSession(), storage};
+}
+
+test('restores a valid cloud session before accountStorage initialization', () => {
+  const raw = JSON.stringify({
+    access_token: 'access-token-a',
+    refresh_token: 'refresh-token-a',
+    expires_at: 1893456000,
+    token_type: 'bearer',
+    user: {id: 'user-a', email: 'a@example.com', user_metadata: {ignored: true}}
+  });
+  const result = loadBootSession(raw);
+  assert.equal(result.session.user.id, 'user-a');
+  assert.equal(result.session.user.email, 'a@example.com');
+  assert.equal(result.session.access_token, 'access-token-a');
+  assert.equal(result.session.refresh_token, 'refresh-token-a');
+  assert.equal(result.session.expires_at, 1893456000);
+  assert.equal('user_metadata' in result.session.user, false);
+});
+
+test('rejects malformed saved sessions without deleting the source record', () => {
+  const invalid = JSON.stringify({
+    access_token: 'access-token-a',
+    refresh_token: '',
+    user: {id: 'user-a', email: 'a@example.com'}
+  });
+  const result = loadBootSession(invalid);
+  assert.equal(result.session, null);
+  assert.equal(result.storage.getItem('lucky645_cloud_session_v1'), invalid);
+
+  const malformedJson = '{not-json';
+  const malformed = loadBootSession(malformedJson);
+  assert.equal(malformed.session, null);
+  assert.equal(malformed.storage.getItem('lucky645_cloud_session_v1'), malformedJson);
+});
+
 test('keeps the new localStorage session when an older concurrent refresh fails', async () => {
-  const previous = { access_token: 'old-access', refresh_token: 'old-refresh' };
-  const replacement = { access_token: 'new-access', refresh_token: 'new-refresh' };
+  const previous = { access_token: 'old-access', refresh_token: 'old-refresh', expires_at: 0, user: {id:'user-a'} };
+  const replacement = { access_token: 'new-access', refresh_token: 'new-refresh', expires_at: 0, user: {id:'user-a'} };
   const harness = createHarness({
     session: previous,
     storedSession: previous,
@@ -82,7 +137,7 @@ test('keeps the new localStorage session when an older concurrent refresh fails'
 
 test('keeps a replacement session already present in memory', async () => {
   const previous = { access_token: 'old-access', refresh_token: 'old-refresh' };
-  const replacement = { access_token: 'memory-access', refresh_token: 'memory-refresh' };
+  const replacement = { access_token: 'memory-access', refresh_token: 'memory-refresh', expires_at: 0, user: {id:'user-a'} };
   const harness = createHarness({
     session: previous,
     storedSession: previous,
@@ -98,7 +153,7 @@ test('keeps a replacement session already present in memory', async () => {
 });
 
 test('clears the session when the current refresh token is genuinely invalid', async () => {
-  const current = { access_token: 'old-access', refresh_token: 'old-refresh' };
+  const current = { access_token: 'old-access', refresh_token: 'old-refresh', expires_at: 0, user: {id:'user-a'} };
   const harness = createHarness({
     session: current,
     storedSession: current,

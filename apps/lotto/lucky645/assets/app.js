@@ -2951,8 +2951,36 @@ function restoreLatestResearchBackup() {
   toast('자동 백업을 현재 연구 이력과 병합했습니다.');
 }
 
+function normalizeCloudSession(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      !value.user || typeof value.user !== 'object' || Array.isArray(value.user)) return null;
+  const accessToken = typeof value.access_token === 'string' ? value.access_token.trim() : '';
+  const refreshToken = typeof value.refresh_token === 'string' ? value.refresh_token.trim() : '';
+  const userId = typeof value.user.id === 'string' ? value.user.id.trim() : '';
+  if (!accessToken || accessToken.length > 16384 ||
+      !refreshToken || refreshToken.length > 16384 ||
+      !userId || userId.length > 128) return null;
+  const rawExpiry = Number(value.expires_at);
+  const expiresAt = Number.isFinite(rawExpiry) && rawExpiry > 0
+    ? Math.floor(rawExpiry) : 0;
+  const email = typeof value.user.email === 'string' ? value.user.email.trim().slice(0, 320) : '';
+  return {
+    access_token: accessToken,
+    refresh_token: refreshToken,
+    expires_at: expiresAt,
+    token_type: 'bearer',
+    user: { id: userId, email }
+  };
+}
 function loadCloudSession() {
-  try { return JSON.parse(appStorageGet(CLOUD_SESSION_KEY) || 'null'); } catch (_) { return null; }
+  // CLOUD_SESSION_KEY is deliberately unscoped. Read it directly because this
+  // function runs during startup before accountStorage has been initialized.
+  try {
+    const raw = localStorage.getItem(CLOUD_SESSION_KEY);
+    return normalizeCloudSession(JSON.parse(raw || 'null'));
+  } catch (_) {
+    return null;
+  }
 }
 function reloadAccountScopedState() {
   researchRunGeneration++;
@@ -2977,8 +3005,13 @@ function reloadAccountScopedState() {
 }
 
 function saveCloudSession(session) {
+  const normalizedSession = session ? normalizeCloudSession(session) : null;
+  if (session && !normalizedSession) {
+    throw new Error('로그인 세션 정보가 올바르지 않습니다. 다시 로그인해 주세요.');
+  }
+  const nextSession = normalizedSession;
   const previousUserId=cloudSession?.user?.id||'';
-  const nextUserId=session?.user?.id||'';
+  const nextUserId=nextSession?.user?.id||'';
   if(previousUserId!==nextUserId&&nextUserId&&!activateAccountStorageScope(nextUserId)){
     throw new Error('기기 저장 공간이 부족해 계정 데이터 전환을 완료하지 못했습니다. 기존 로컬 데이터는 유지되었습니다. 저장 공간을 확보한 뒤 다시 로그인해 주세요.');
   }
@@ -2987,7 +3020,7 @@ function saveCloudSession(session) {
     clearTimeout(cloudSyncTimer);
     if(cloudSyncPromise)cloudSyncRequested=Boolean(nextUserId);
   }
-  cloudSession = session || null;
+  cloudSession = nextSession;
   try { if (cloudSession) appStorageSet(CLOUD_SESSION_KEY, JSON.stringify(cloudSession)); else appStorageRemove(CLOUD_SESSION_KEY); } catch (_) {}
   if(previousUserId!==nextUserId)reloadAccountScopedState();
   researchBackups=loadResearchBackups();
@@ -3095,7 +3128,7 @@ async function cloudAccessToken() {
       // 다른 동기화 요청이나 브라우저 탭이 먼저 토큰을 회전했을 수 있습니다.
       // 실패한 요청의 오래된 토큰이 현재 세션과 다르면 새 세션을 지우지 않습니다.
       let storedSession=null;
-      try { storedSession=JSON.parse(appStorageGet(CLOUD_SESSION_KEY)||'null'); } catch (_) {}
+      try { storedSession=normalizeCloudSession(JSON.parse(appStorageGet(CLOUD_SESSION_KEY)||'null')); } catch (_) {}
       const currentSession=cloudSession?.refresh_token!==attemptedRefreshToken
         ? cloudSession
         : storedSession?.refresh_token!==attemptedRefreshToken ? storedSession : null;
