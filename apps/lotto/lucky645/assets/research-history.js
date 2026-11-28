@@ -3,10 +3,12 @@
   const ARCHIVE_SCHEMA = 'lucky645-research-history-v1';
   const MAX_RUNS = 12;
   function finiteNumber(value, fallback, min = -Infinity, max = Infinity) {
+    if (value === null || value === undefined || (typeof value === 'string' && !value.trim())) return fallback;
     const number = Number(value);
     return Number.isFinite(number) && number >= min && number <= max ? number : fallback;
   }
   function safeInteger(value, fallback, min = 0, max = Number.MAX_SAFE_INTEGER) {
+    if (value === null || value === undefined || (typeof value === 'string' && !value.trim())) return fallback;
     const number = Number(value);
     return Number.isSafeInteger(number) && number >= min && number <= max ? number : fallback;
   }
