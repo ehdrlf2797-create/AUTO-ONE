@@ -1,6 +1,9 @@
 'use strict';
 
 const OFFICIAL_LATEST_URL = 'https://www.dhlottery.co.kr/lt645/selectPstLt645Info.do';
+const CSV_HISTORY_URL = 'https://cashlogy.kr/lotto/excel.csv';
+const CSV_TTL_MS = 6 * 60 * 60 * 1000;
+const CSV_MAX_CHARS = 8 * 1024 * 1024;
 const HISTORY_SOURCES = [
   'https://raw.githubusercontent.com/visionary153/lotto-api/main/results/all.json',
   'https://visionary153.github.io/lotto-api/results/all.json'
@@ -13,7 +16,9 @@ const CACHE = globalThis.__LUCKY645_API_CACHE || (globalThis.__LUCKY645_API_CACH
   historyFetchedAt: 0,
   historySource: null,
   latest: null,
-  latestFetchedAt: 0
+  latestFetchedAt: 0,
+  csvText: null,
+  csvFetchedAt: 0
 });
 
 function asInteger(value) {
@@ -180,6 +185,34 @@ async function fetchJson(url) {
   }
 }
 
+async function getCsvHistory() {
+  if (CACHE.csvText && Date.now() - CACHE.csvFetchedAt < CSV_TTL_MS) {
+    return { text: CACHE.csvText, cached: true };
+  }
+
+  const response = await fetch(CSV_HISTORY_URL, {
+    method: 'GET',
+    headers: { Accept: 'text/csv,text/plain;q=0.9,*/*;q=0.8' },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  });
+  if (!response.ok) throw new Error(`csv_upstream_http_${response.status}`);
+
+  const contentType = response.headers.get('content-type') || '';
+  const text = await response.text();
+  if (!text || text.length > CSV_MAX_CHARS ||
+      contentType.includes('text/html') || text.trimStart().startsWith('<')) {
+    throw new Error('csv_upstream_invalid_response');
+  }
+  const header = text.slice(0, 1000);
+  if (!/round|ltEpsd|drwNo|회차/i.test(header) || !text.includes('\n')) {
+    throw new Error('csv_upstream_invalid_format');
+  }
+
+  CACHE.csvText = text;
+  CACHE.csvFetchedAt = Date.now();
+  return { text, cached: false };
+}
+
 async function getOfficialLatest() {
   if (CACHE.latest && Date.now() - CACHE.latestFetchedAt < 60_000) {
     return CACHE.latest;
@@ -256,6 +289,16 @@ function sendJson(res, status, payload, cacheControl = 'no-store') {
   res.end(JSON.stringify(payload));
 }
 
+function sendText(res, status, text, contentType = 'text/csv; charset=utf-8', cacheControl = 'no-store') {
+  res.statusCode = status;
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Cache-Control', cacheControl);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Vary', 'Origin');
+  res.end(text);
+}
+
 async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -278,6 +321,12 @@ async function handler(req, res) {
   const roundValue = req.query?.round ?? requestUrl.searchParams.get('round');
 
   try {
+    if (kind === 'csv') {
+      const result = await getCsvHistory();
+      res.setHeader('X-Lotto-Source', 'Cashlogy CSV proxy');
+      return sendText(res, 200, result.text, 'text/csv; charset=utf-8', 'public, s-maxage=21600, stale-while-revalidate=86400');
+    }
+
     if (kind === 'latest') {
       const payload = await getOfficialLatest();
       return sendJson(res, 200, payload, 'public, s-maxage=60, stale-while-revalidate=120');
@@ -322,7 +371,7 @@ async function handler(req, res) {
       });
     }
 
-    return sendJson(res, 400, { error: 'unsupported_type', supported: ['latest', 'all', 'round', 'status'] });
+    return sendJson(res, 400, { error: 'unsupported_type', supported: ['latest', 'all', 'round', 'status', 'csv'] });
   } catch (error) {
     const safeCode = String(error?.message || 'data_unavailable').replace(/[^a-z0-9_-]/gi, '_').slice(0, 80);
     return sendJson(res, 503, {
@@ -339,5 +388,6 @@ module.exports.__test = {
   normalizeDraw,
   extractOfficialLatest,
   extractHistory,
-  isContinuousHistory
+  isContinuousHistory,
+  getCsvHistory
 };
