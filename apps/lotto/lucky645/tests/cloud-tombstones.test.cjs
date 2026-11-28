@@ -155,12 +155,12 @@ test('merges only valid remote Supabase deletion markers with local tombstones',
 
 test('performCloudSync consumes normalized local and remote tombstone rows', () => {
   const start = appSource.indexOf('async function performCloudSync() {');
-  const end = appSource.indexOf('\\nasync function ', start + 10);
+  const end = appSource.indexOf('\nasync function ', start + 10);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const syncSource = appSource.slice(start, end);
-  assert.match(syncSource, /mergeCloudTombstones\\(loadCloudTombstones\\(\\), remote\\)/);
-  assert.doesNotMatch(syncSource, /\\(remote\\|\\|\\[\\]\\)\\.filter\\(row=>row\\.deleted_at\\)/);
+  assert.match(syncSource, /mergeCloudTombstones\(loadCloudTombstones\(\), remote\)/);
+  assert.doesNotMatch(syncSource, /\(remote\|\|\[\]\)\.filter\(row=>row\.deleted_at\)/);
 });
 
 test('persists only normalized tombstones and remains bounded', () => {
