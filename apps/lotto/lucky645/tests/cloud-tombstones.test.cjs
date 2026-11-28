@@ -113,12 +113,12 @@ test('persists only normalized tombstones and remains bounded', () => {
   const harness = createHarness();
   harness.context.persistCloudTombstones([
     null,
+    {category: 'unknown', record_key: 'bad', deleted_at: '2026-11-28T00:00:00.000Z'},
     ...Array.from({length: 50002}, (_, index) => ({
       category: 'check_history',
       record_key: 'history-' + index,
       deleted_at: '2026-11-28T00:00:00.000Z'
-    })),
-    {category: 'unknown', record_key: 'bad', deleted_at: '2026-11-28T00:00:00.000Z'}
+    }))
   ]);
   const saved = JSON.parse(harness.storage.value);
 
