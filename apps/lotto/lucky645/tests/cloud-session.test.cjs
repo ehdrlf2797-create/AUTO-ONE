@@ -8,9 +8,9 @@ const vm = require('node:vm');
 
 const appSource = fs.readFileSync(path.join(__dirname, '../assets/app.js'), 'utf8');
 const normalizeStart = appSource.indexOf('function normalizeCloudSession(');
-const normalizeEnd = appSource.indexOf('\\nfunction loadCloudSession(', normalizeStart);
+const normalizeEnd = appSource.indexOf('\nfunction loadCloudSession(', normalizeStart);
 const normalizeSource = appSource.slice(normalizeStart, normalizeEnd);
-const bootEnd = appSource.indexOf('\\nfunction reloadAccountScopedState(', normalizeStart);
+const bootEnd = appSource.indexOf('\nfunction reloadAccountScopedState(', normalizeStart);
 const bootSource = appSource.slice(normalizeStart, bootEnd);
 const functionStart = appSource.indexOf('async function cloudAccessToken() {');
 const functionEnd = appSource.indexOf('\nfunction renderCloudAuth(', functionStart);
@@ -18,7 +18,7 @@ const functionEnd = appSource.indexOf('\nfunction renderCloudAuth(', functionSta
 assert.notEqual(functionStart, -1, 'cloudAccessToken must exist in app.js');
 assert.notEqual(functionEnd, -1, 'cloudAccessToken must end before renderCloudAuth');
 
-const functionSource = normalizeSource + '\\n' + appSource.slice(functionStart, functionEnd);
+const functionSource = normalizeSource + '\n' + appSource.slice(functionStart, functionEnd);
 
 function createHarness({ session, storedSession, authError, beforeAuthFailure } = {}) {
   const storage = {
@@ -81,7 +81,7 @@ function loadBootSession(rawValue) {
     // Intentionally do not define accountStorage or appStorageGet: startup
     // restores the unscoped auth session before account storage is constructed.
   };
-  vm.runInNewContext(bootSource + '\\nthis.loadCloudSession = loadCloudSession;', context);
+  vm.runInNewContext(bootSource + '\nthis.loadCloudSession = loadCloudSession;', context);
   return {session: context.loadCloudSession(), storage};
 }
 
