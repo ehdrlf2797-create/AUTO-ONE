@@ -90,7 +90,32 @@ test('legacy last-report storage is migrated into research history', () => {
   assert.equal(history[0].runId, 'run-0');
 });
 
-test('loadResearchReport normalizes numeric strings and safely renders records without Monte Carlo details', () => {\n  const report = makeReport(0);\n  report.evaluation.strategies[0].averageMatches = '0.82';\n  report.evaluation.strategies[0].baselineAverage = '0.8';\n  report.evaluation.strategies[0].delta = '0.02';\n  report.evaluation.strategies[0].zScore = '0.5';\n  const { context, elements } = contextWithStorage({ report: JSON.stringify(report) });\n  context.researchReport = context.loadResearchReport();\n  assert.equal(typeof context.researchReport.evaluation.strategies[0].averageMatches, 'number');\n  assert.equal(context.researchReport.evaluation.strategies[0].averageMatches, 0.82);\n  assert.equal(context.researchReport.monteCarlo, null);\n  context.renderResearchResults();\n  assert.match(elements.get('researchMonteCarloResults').textContent, /검증 가능한 몬테카를로 상세 결과가 없습니다/);\n  assert.match(elements.get('researchStrategyResults').innerHTML, /장기 빈도/);\n});\n\ntest('loadResearchReport rejects malformed saved metrics without deleting the original data', () => {\n  const report = makeReport(0);\n  report.evaluation.strategies[0].averageMatches = null;\n  const raw = JSON.stringify(report);\n  const { context, data } = contextWithStorage({ report: raw });\n  assert.equal(context.loadResearchReport(), null);\n  assert.equal(data.get('report'), raw);\n});\n\ntest('research run archive is newest-first and capped at twelve records', () => {
+test('loadResearchReport normalizes numeric strings and safely renders records without Monte Carlo details', () => {
+  const report = makeReport(0);
+  report.evaluation.strategies[0].averageMatches = '0.82';
+  report.evaluation.strategies[0].baselineAverage = '0.8';
+  report.evaluation.strategies[0].delta = '0.02';
+  report.evaluation.strategies[0].zScore = '0.5';
+  const { context, elements } = contextWithStorage({ report: JSON.stringify(report) });
+  context.researchReport = context.loadResearchReport();
+  assert.equal(typeof context.researchReport.evaluation.strategies[0].averageMatches, 'number');
+  assert.equal(context.researchReport.evaluation.strategies[0].averageMatches, 0.82);
+  assert.equal(context.researchReport.monteCarlo, null);
+  context.renderResearchResults();
+  assert.match(elements.get('researchMonteCarloResults').textContent, /검증 가능한 몬테카를로 상세 결과가 없습니다/);
+  assert.match(elements.get('researchStrategyResults').innerHTML, /장기 빈도/);
+});
+
+test('loadResearchReport rejects malformed saved metrics without deleting the original data', () => {
+  const report = makeReport(0);
+  report.evaluation.strategies[0].averageMatches = null;
+  const raw = JSON.stringify(report);
+  const { context, data } = contextWithStorage({ report: raw });
+  assert.equal(context.loadResearchReport(), null);
+  assert.equal(data.get('report'), raw);
+});
+
+test('research run archive is newest-first and capped at twelve records', () => {
   const { context } = contextWithStorage();
   for (let index = 0; index < 15; index++) context.recordResearchRun(makeReport(index));
   assert.equal(context.researchHistory.length, 12);
