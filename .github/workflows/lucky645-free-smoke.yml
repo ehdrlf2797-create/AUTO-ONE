@@ -73,10 +73,5 @@ jobs:
         working-directory: apps/lotto/lucky645
         env:
           LUCKY645_URLS: ${{ inputs.urls || 'https://auto-one-lucky645.vercel.app,https://lucky645-seven.vercel.app' }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            npx playwright test tests/e2e/lucky645.spec.cjs
-          else
-            npm run test:e2e
-          fi
+        run: npm run test:e2e
 
