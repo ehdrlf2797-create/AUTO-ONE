@@ -305,7 +305,7 @@ test('data-source adapter retains the canonical source and fallback endpoint con
   assert.equal(endpoints.latestMirror,'https://raw.githubusercontent.com/visionary153/lotto-api/main/results/latest.json');
   assert.equal(endpoints.roundProxy,'/api/lotto?type=round');
   assert.equal(endpoints.officialRound,'https://www.dhlottery.co.kr/lt645/selectPstLt645InfoNew.do');
-  assert.equal(endpoints.csvHistory,'https://cashlogy.kr/lotto/excel.csv');
+  assert.deepEqual(Array.from(endpoints.csvHistory), ['/api/lotto?type=csv','https://cashlogy.kr/lotto/excel.csv']);
 
   const start=app.indexOf('async function refreshData(showToast = true)');
   const end=app.indexOf('\nfunction ',start);
@@ -313,7 +313,8 @@ test('data-source adapter retains the canonical source and fallback endpoint con
   assert.match(refresh,/for \(const sourceUrl of API_ALL_SOURCES\)/);
   assert.match(refresh,/for \(const endpoint of \[API_PROXY_LATEST, API_LATEST\]\)/);
   assert.match(refresh,/if \(!officialLatest\)[\s\S]*?API_LATEST_FALLBACK/);
-  assert.match(refresh,/getText\(CSV_FALLBACK, 10000\)/);
+  assert.match(refresh,/for \(const sourceUrl of CSV_FALLBACKS\)/);
+  assert.match(refresh,/getText\(sourceUrl, 10000\)/);
 });
 
 test('deployment adds clickjacking and cross-domain policy protection', () => {
@@ -731,7 +732,7 @@ test('refresh failure reports the error and releases the retry control', async (
     API_PROXY_LATEST:'/api/lotto?type=latest',
     API_LATEST:'https://official.invalid/latest',
     API_LATEST_FALLBACK:'https://mirror.invalid/latest',
-    CSV_FALLBACK:'https://csv.invalid/history.csv',
+    CSV_FALLBACKS:['/api/lotto?type=csv','https://csv.invalid/history.csv'],
     getJson:async () => { throw new Error('source_unavailable'); },
     getText:async () => { throw new Error('csv_unavailable'); },
     isUnavailableLocalProxy:() => false,
@@ -1035,6 +1036,10 @@ test('draw-domain source trust order and merge preserve highest-trust winning nu
   assert.equal(merged.totalSales,500);
   assert.equal(merged.totalPrizePayout,250);
   assert.deepEqual(Array.from(merged.ranks,item=>[item.rank,item.prize,item.winners]),[[1,100,1],[2,10,3]]);
+  const [renormalized] = domain.mergeDraws([], [merged]);
+  assert.equal(renormalized.totalSales, 500);
+  assert.equal(renormalized.totSellamnt, 500);
+  assert.equal(renormalized.totalPrizePayout, 250);
 });
 
 

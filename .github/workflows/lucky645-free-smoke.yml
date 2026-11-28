@@ -66,9 +66,17 @@ jobs:
         run: |
           npm install --no-package-lock
           npx playwright install --with-deps chromium
+      - name: Allow production deployment to finish
+        if: github.event_name == 'push'
+        run: sleep 45
       - name: Test public deployments in Chromium
         working-directory: apps/lotto/lucky645
         env:
           LUCKY645_URLS: ${{ inputs.urls || 'https://auto-one-lucky645.vercel.app,https://lucky645-seven.vercel.app' }}
-        run: npm run test:e2e
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            npx playwright test tests/e2e/lucky645.spec.cjs
+          else
+            npm run test:e2e
+          fi
 

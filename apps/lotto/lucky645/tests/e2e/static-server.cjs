@@ -7,6 +7,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
 const host = '127.0.0.1';
 const port = Number(process.env.PORT || 4173);
+const apiHandler = require(path.join(root, 'api', 'lotto.js'));
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -34,6 +35,19 @@ http.createServer((request, response) => {
     response.end('Bad request');
     return;
   }
+  if (pathname === '/api/lotto') {
+    const parsedUrl = new URL(request.url || '/', 'http://' + host);
+    const query = Object.fromEntries(parsedUrl.searchParams.entries());
+    Promise.resolve(apiHandler({ method: request.method, url: request.url, query }, response))
+      .catch(() => {
+        if (!response.headersSent) {
+          response.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+          response.end(JSON.stringify({ error: 'test_api_failed' }));
+        }
+      });
+    return;
+  }
+
   if (pathname === '/') pathname = '/index.html';
 
   const file = path.resolve(root, '.' + pathname);

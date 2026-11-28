@@ -179,3 +179,39 @@ test('does not derive payout from duplicated rank rows', () => {
   assert.equal(draw.ranks.some(item => item.rank === 1), false);
   assert.deepEqual(draw.ranks.map(item => item.rank), [2, 3, 4, 5]);
 });
+
+
+test('CSV endpoint proxies history text with safe content headers and caching', async () => {
+  const handler = require('../api/lotto.js');
+  const originalFetch = global.fetch;
+  const csv = ['round,date,n1,n2,n3,n4,n5,n6,bonus', '1,2002-12-07,10,23,29,33,37,40,16', ''].join('\n');
+  global.fetch = async (url, options) => {
+    assert.equal(url, 'https://cashlogy.kr/lotto/excel.csv');
+    assert.equal(options.method, 'GET');
+    assert.match(options.headers.Accept, /text\/csv/);
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: name => name === 'content-type' ? 'text/csv; charset=utf-8' : null },
+      text: async () => csv
+    };
+  };
+
+  try {
+    const response = {
+      headers: {},
+      setHeader(name, value) { this.headers[name] = value; },
+      end(body) { this.body = body; }
+    };
+    await handler({ method: 'GET', url: '/api/lotto?type=csv', query: { type: 'csv' } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers['Content-Type'], 'text/csv; charset=utf-8');
+    assert.equal(response.headers['X-Lotto-Source'], 'Cashlogy CSV proxy');
+    assert.match(response.headers['Cache-Control'], /s-maxage=21600/);
+    assert.equal(response.headers['X-Content-Type-Options'], 'nosniff');
+    assert.equal(response.headers['Access-Control-Allow-Origin'], '*');
+    assert.equal(response.body, csv);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});

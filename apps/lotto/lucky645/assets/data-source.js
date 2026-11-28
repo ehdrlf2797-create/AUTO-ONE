@@ -14,7 +14,7 @@
     latestMirror: 'https://raw.githubusercontent.com/visionary153/lotto-api/main/results/latest.json',
     roundProxy: '/api/lotto?type=round',
     officialRound: 'https://www.dhlottery.co.kr/lt645/selectPstLt645InfoNew.do',
-    csvHistory: 'https://cashlogy.kr/lotto/excel.csv'
+    csvHistory: Object.freeze(['/api/lotto?type=csv', 'https://cashlogy.kr/lotto/excel.csv'])
   });
 
   function createAdapter(options = {}) {

@@ -213,6 +213,8 @@
           ...fallback,
           ...preferred,
           totalSales: preferred.totalSales ?? fallback.totalSales ?? null,
+          // Preserve the canonical sales alias through the final re-normalization pass.
+          totSellamnt: preferred.totalSales ?? fallback.totalSales ?? null,
           totalPrizePayout: preferred.totalPrizePayout ?? fallback.totalPrizePayout ?? null,
           ranks
         });

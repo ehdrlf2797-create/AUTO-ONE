@@ -6,7 +6,8 @@ const urls = (process.env.LUCKY645_URLS || 'https://auto-one-lucky645.vercel.app
   .split(',').map(value => value.trim()).filter(Boolean);
 
 for (const baseURL of urls) {
-  test(`LUCKY 645 backtest range recalculation: ${baseURL}`, async ({ page }) => {
+  test(`LUCKY 645 backtest and financial history integrity: ${baseURL}`, async ({ page }) => {
+    test.setTimeout(120_000);
     await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
     await page.locator('#sideNav button[data-page="generator"]').click();
     await page.locator('#quantity').selectOption('1');
@@ -15,13 +16,24 @@ for (const baseURL of urls) {
     await page.locator('#saveAllResultsBtn').click();
     await expect(page.locator('#saveAllResultsBtn')).toBeDisabled();
 
-    test.setTimeout(120_000);
     const status = page.locator('#dataStatus');
     await expect.poll(async () => (await status.innerText()).trim(), { timeout: 90_000 }).not.toContain('연결 중');
     const statusText = await status.innerText();
     const statusDetail = await status.getAttribute('title');
-    console.log('LUCKY645 data readiness:', statusText, statusDetail);
     expect(statusText, statusDetail || 'historical data is incomplete').toMatch(/회 전체/);
+
+    const financialAudit = await page.evaluate(() => {
+      const cached = JSON.parse(localStorage.getItem('lucky645_draws_cache_v1') || '[]');
+      return {
+        count: cached.length,
+        missingSales: cached.filter(draw => draw.totalSales == null).length,
+        missingPayout: cached.filter(draw => draw.totalPrizePayout == null).length
+      };
+    });
+    expect(financialAudit.count).toBeGreaterThanOrEqual(1000);
+    expect(financialAudit.missingSales).toBe(0);
+    expect(financialAudit.missingPayout).toBe(0);
+
     await page.locator('#sideNav button[data-page="saved"]').click();
     await page.locator('#savedBacktestRange').selectOption('100');
     await page.locator('#runSavedBacktestBtn').click();
