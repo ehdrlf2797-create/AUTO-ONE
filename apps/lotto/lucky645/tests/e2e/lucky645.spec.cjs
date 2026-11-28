@@ -104,7 +104,9 @@ for (const baseURL of urls) {
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('#sideNav button[data-page="simulation"]').click();
-      await expect(page.locator('#simulationProfileSelect option')).toHaveCount(2);
+      await expect(page.locator('#simulationProfileSelect option')).toHaveCount(1);
+      await expect(page.locator('#simulationProfileSelect')).toBeEnabled();
+      expect(await page.locator('#simulationProfileSelect').inputValue()).toBe(profiles[0].id);
       await expect(page.locator('#simulationDrawCount')).toHaveText('1,000');
     });
 
