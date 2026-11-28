@@ -3031,14 +3031,61 @@ function cloudTombstonesStorageKey() {
   const userId=cloudSession?.user?.id;
   return userId ? CLOUD_TOMBSTONES_KEY+':'+userId : CLOUD_TOMBSTONES_KEY+':local';
 }
+function normalizeCloudTombstone(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const allowedCategories = ['saved_combination', 'check_history', 'auto_check_state'];
+  const category = typeof item.category === 'string' ? item.category : '';
+  const recordKey = typeof item.record_key === 'string' ? item.record_key.trim() : '';
+  const deletedTime = typeof item.deleted_at === 'string' ? Date.parse(item.deleted_at) : NaN;
+  if (!allowedCategories.includes(category) || !recordKey || recordKey.length > 256 ||
+      !Number.isFinite(deletedTime)) return null;
+  let numbersKey = null;
+  if (category === 'saved_combination' && typeof item.numbers_key === 'string') {
+    const numbers = item.numbers_key.split('-').map(Number);
+    if (numbers.length === 6 && numbers.every(number => Number.isInteger(number) && number >= 1 && number <= 45) &&
+        new Set(numbers).size === 6) {
+      numbersKey = numbers.sort((a, b) => a - b).join('-');
+    }
+  }
+  return {
+    category,
+    record_key: recordKey,
+    deleted_at: new Date(deletedTime).toISOString(),
+    ...(numbersKey ? { numbers_key: numbersKey } : {})
+  };
+}
+function normalizeCloudTombstones(rows) {
+  const latestByKey = new Map();
+  for (const raw of (Array.isArray(rows) ? rows.slice(-50000) : [])) {
+    const item = normalizeCloudTombstone(raw);
+    if (!item) continue;
+    const key = item.category + ':' + item.record_key;
+    const previous = latestByKey.get(key);
+    if (!previous || Date.parse(item.deleted_at) > Date.parse(previous.deleted_at) ||
+        (!previous.numbers_key && item.numbers_key)) {
+      latestByKey.set(key, item);
+    }
+  }
+  return Array.from(latestByKey.values());
+}
 function loadCloudTombstones() {
-  try { const rows=JSON.parse(appStorageGet(cloudTombstonesStorageKey())||'[]'); return Array.isArray(rows)?rows.slice(-50000):[]; } catch (_) { return []; }
+  try {
+    const rows = JSON.parse(appStorageGet(cloudTombstonesStorageKey()) || '[]');
+    return normalizeCloudTombstones(rows);
+  } catch (_) {
+    return [];
+  }
 }
 function persistCloudTombstones(rows) {
-  try { appStorageSet(cloudTombstonesStorageKey(), JSON.stringify(rows.slice(-50000))); } catch (_) {}
+  try {
+    appStorageSet(cloudTombstonesStorageKey(), JSON.stringify(normalizeCloudTombstones(rows)));
+  } catch (_) {}
 }
 function markCloudDeleted(category, recordKey, metadata = null) {
-  const rows=loadCloudTombstones(), key=String(recordKey);
+  if (!['saved_combination', 'check_history', 'auto_check_state'].includes(category)) return false;
+  const key = String(recordKey || '').trim();
+  if (!key || key.length > 256) return false;
+  const rows=loadCloudTombstones();
   const numbersKey = category==='saved_combination' && Array.isArray(metadata) &&
     metadata.length===6 && metadata.every(number=>Number.isInteger(Number(number))&&Number(number)>=1&&Number(number)<=45)
       ? sortNums(metadata.map(Number)).join('-')
@@ -3052,6 +3099,7 @@ function markCloudDeleted(category, recordKey, metadata = null) {
   }
   persistCloudTombstones(rows);
   scheduleCloudSync();
+  return true;
 }
 function cloudHeaders(token) {
   const headers={'apikey':SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'};
