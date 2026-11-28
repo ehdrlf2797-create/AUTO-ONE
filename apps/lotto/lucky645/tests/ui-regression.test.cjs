@@ -1036,6 +1036,10 @@ test('draw-domain source trust order and merge preserve highest-trust winning nu
   assert.equal(merged.totalSales,500);
   assert.equal(merged.totalPrizePayout,250);
   assert.deepEqual(Array.from(merged.ranks,item=>[item.rank,item.prize,item.winners]),[[1,100,1],[2,10,3]]);
+  const [renormalized] = domain.mergeDraws([], [merged]);
+  assert.equal(renormalized.totalSales, 500);
+  assert.equal(renormalized.totSellamnt, 500);
+  assert.equal(renormalized.totalPrizePayout, 250);
 });
 
 
