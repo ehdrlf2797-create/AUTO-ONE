@@ -52,6 +52,14 @@ node --check apps/lotto/lucky645/api/lotto.js
 node --test apps/lotto/lucky645/tests/api.test.cjs
 ```
 
+## Local MCP development companion
+
+AUTO-ONE can optionally connect to [Craft Anything](https://github.com/storytold/craft-anything) from a local Claude Code session. It is a separate Rust desktop/CLI/MCP tool, not part of the Vercel application runtime.
+
+- Setup and safety rules: [Craft Anything integration](docs/integrations/craft-anything.md)
+- Project MCP config: [\.mcp.json](.mcp.json)
+- Runtime artifacts are stored under `.craft-anything/` and excluded from Git.
+
 ## Core engineering principles
 
 - AI proposes plans; the policy layer checks permissions and risk before execution.

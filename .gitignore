@@ -21,3 +21,4 @@ build/
 target/
 *.log
 .tmp/
+.craft-anything/
