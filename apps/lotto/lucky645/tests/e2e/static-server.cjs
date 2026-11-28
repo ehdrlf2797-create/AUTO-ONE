@@ -8,6 +8,10 @@ const root = path.resolve(__dirname, '../..');
 const host = '127.0.0.1';
 const port = Number(process.env.PORT || 4173);
 const apiHandler = require(path.join(root, 'api', 'lotto.js'));
+const E2E_HISTORY = JSON.parse(fs.readFileSync(
+  path.join(root, 'tests', 'fixtures', 'lucky645-history.json'),
+  'utf8'
+));
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -38,6 +42,18 @@ http.createServer((request, response) => {
   if (pathname === '/api/lotto') {
     const parsedUrl = new URL(request.url || '/', 'http://' + host);
     const query = Object.fromEntries(parsedUrl.searchParams.entries());
+    // Branch E2E uses a fixed, verified draw snapshot so UI tests never depend
+    // on public upstream availability. Deployed-site smoke tests still hit live APIs.
+    if (query.type === 'all' || query.type === 'latest') {
+      const payload = query.type === 'all' ? E2E_HISTORY : E2E_HISTORY[E2E_HISTORY.length - 1];
+      response.writeHead(200, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        'x-lotto-test-fixture': 'verified-history'
+      });
+      response.end(JSON.stringify(payload));
+      return;
+    }
     Promise.resolve(apiHandler({ method: request.method, url: request.url, query }, response))
       .catch(() => {
         if (!response.headersSent) {
