@@ -135,7 +135,8 @@
   }
   function normalizeCandidates(raw) {
     const byId = new Map();
-    for (const item of Array.isArray(raw) ? raw : []) {
+    const rows = Array.isArray(raw) ? raw.slice(0, 1000) : [];
+    for (const item of rows) {
       const normalized = normalizeCandidate(item);
       if (normalized && !byId.has(normalized.id)) byId.set(normalized.id, normalized);
       if (byId.size >= 100) break;
