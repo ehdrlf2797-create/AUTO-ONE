@@ -928,7 +928,8 @@ function renderLatest() {
 function loadResearchReport() {
   try {
     const value = JSON.parse(appStorageGet(RESEARCH_REPORT_KEY) || 'null');
-    return value && value.version >= 1 && Array.isArray(value.evaluation?.strategies) ? value : null;
+    if (!value) return null;
+    return window.Lucky645ResearchHistory.normalizeReport(value);
   } catch (_) { return null; }
 }
 
@@ -950,13 +951,7 @@ function recordResearchRun(report) {
 function loadResearchCandidates() {
   try {
     const value = JSON.parse(appStorageGet(RESEARCH_CANDIDATES_KEY) || '[]');
-    if (!Array.isArray(value)) return [];
-    const candidates = [];
-    for (const item of value) {
-      if (item && typeof item.id === 'string' && typeof item.label === 'string') candidates.push(item);
-      if (candidates.length >= 100) break;
-    }
-    return candidates;
+    return window.Lucky645ResearchHistory.normalizeCandidates(value);
   } catch (_) { return []; }
 }
 
@@ -998,6 +993,14 @@ function renderResearchResults() {
     strategyTarget.innerHTML += '<div class="research-tournament-summary"><div class="research-tournament-heading"><strong>무작위 토너먼트</strong><span>'+formatNumber(tournament.randomBaselineCount)+'명 참가 · '+(evaluation.foldCount||'-')+'개 시간순 구간</span></div><div class="research-tournament-metrics"><div><span>무작위 평균</span><b>'+tournament.randomMean.toFixed(4)+'</b></div><div><span>무작위 표준편차</span><b>'+tournament.randomStdDev.toFixed(4)+'</b></div><div><span>하위 5% 기준</span><b>'+tournament.randomP05.toFixed(4)+'</b></div><div><span>중앙값</span><b>'+tournament.randomP50.toFixed(4)+'</b></div><div><span>상위 5% 기준</span><b>'+tournament.randomP95.toFixed(4)+'</b></div><div><span>최고 전략의 무작위 승률</span><b>'+((tournament.topStrategyRandomWinRate||0)*100).toFixed(1)+'%</b></div></div><div class="analytics-legend">'+escapeHtml(tournament.note||'무작위 참가자는 동일한 검증 회차를 사용했습니다.')+'</div></div>';
   }
   const monte = report.monteCarlo;
+  if (!monte) {
+    if ($('researchMonteCarloSummary')) $('researchMonteCarloSummary').textContent = '이전 형식 또는 검증되지 않은 결과';
+    if (monteTarget) {
+      monteTarget.className = 'empty';
+      monteTarget.textContent = '이 연구 기록에는 검증 가능한 몬테카를로 상세 결과가 없습니다. 전략 검증 결과와 연구 이력은 계속 확인할 수 있습니다.';
+    }
+    return;
+  }
   if ($('researchMonteCarloSummary')) $('researchMonteCarloSummary').textContent = formatNumber(monte.attempts)+'회 완료';
   if (monteTarget) {
     const labels = ['0개 일치','1개 일치','2개 일치','3개 이상'];
@@ -2883,7 +2886,19 @@ function loadResearchBackups() {
   try {
     const rows=JSON.parse(appStorageGet(RESEARCH_BACKUPS_KEY)||'[]');
     const owner=cloudSession?.user?.id||'local';
-    return Array.isArray(rows)?rows.filter(item=>item&&String(item.userId||'local')===owner&&typeof item.createdAt==='string'&&Array.isArray(item.runs)).slice(0,MAX_RESEARCH_BACKUPS):[];
+    if (!Array.isArray(rows)) return [];
+    const valid=[];
+    for (const item of rows) {
+      if (!item || String(item.userId||'local')!==owner) continue;
+      try {
+        const backup=window.Lucky645ResearchHistory.normalizeBackup(item);
+        if (backup.userId===owner) valid.push(backup);
+      } catch (_) {
+        // Preserve the raw storage entry; skip malformed snapshots rather than rendering or restoring them.
+      }
+      if (valid.length>=MAX_RESEARCH_BACKUPS) break;
+    }
+    return valid;
   } catch (_) { return []; }
 }
 function persistResearchBackups() {
@@ -2930,9 +2945,7 @@ function restoreLatestResearchBackup() {
   const previous={history:researchHistory,report:researchReport,candidates:researchCandidates};
   researchHistory=window.Lucky645ResearchHistory.mergeRuns(backup.runs,researchHistory);
   if(backup.report&&(!researchReport||Date.parse(backup.report.createdAt)>Date.parse(researchReport.createdAt)))researchReport=backup.report;
-  researchCandidates=window.Lucky645ResearchHistory.mergeCandidates
-    ? window.Lucky645ResearchHistory.mergeCandidates(backup.candidates,researchCandidates)
-    : [...researchCandidates,...(backup.candidates||[]).filter(item=>!researchCandidates.some(row=>row.id===item.id))].slice(0,100);
+  researchCandidates=window.Lucky645ResearchHistory.mergeCandidates(backup.candidates,researchCandidates);
   if(!persistResearchState()){researchHistory=previous.history;researchReport=previous.report;researchCandidates=previous.candidates;return;}
   renderResearchLab();if(cloudSession?.access_token)scheduleCloudSync();
   toast('자동 백업을 현재 연구 이력과 병합했습니다.');
