@@ -1292,7 +1292,7 @@ test('full recovery archive restore validates every record, confirms replacement
 
 test('saved backup controls disclose full-history archive and replacement behavior', () => {
   assert.match(html,/전체 복구 백업 저장/);
-  assert.match(html,/최근 50,000건을 넘는 과거 확인 이력도 포함/);
+  assert.match(html,/최근 50,000건보다 오래된 이력도 포함/);
   assert.match(html,/현재 계정 로컬 데이터에만 적용/);
   assert.match(app,/lucky645-full-recovery-/);
   assert.match(app,/이 브라우저의 현재 계정 로컬 번호 보관함·확인 이력·자동 확인 기준/);
