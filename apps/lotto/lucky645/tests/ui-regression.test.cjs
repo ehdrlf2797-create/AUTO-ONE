@@ -513,7 +513,8 @@ test('research backup restore merges with current records and rolls back on pers
 
 
 test('automatic research restore points are isolated by signed-in account', () => {
-  assert.match(app, /String\(item\.userId\|\|'local'\)===owner/);
+  assert.match(app, /String\(item\.userId\|\|'local'\)!==owner/);
+  assert.match(app, /Lucky645ResearchHistory\.normalizeBackup\(item\)/);
   assert.match(app, /userId:cloudSession\?\.user\?\.id\|\|'local'/);
 });
 
