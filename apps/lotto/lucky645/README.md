@@ -169,6 +169,7 @@ Vercel 프로젝트의 Root Directory를 `apps/lotto/lucky645`로 설정하고 F
 - 별도 유료 브라우저 자동화 계정이나 API 키 없이 GitHub-hosted runner에서 Node.js 24와 Playwright Chromium을 설치해 실행합니다.
 - `unit-and-static`: API·UI 회귀 테스트 및 정적 검사
 - `branch-browser-tests`: PR의 현재 소스 코드를 내장 로컬 HTTP/API 테스트 서버로 실행해 Chromium 검증
+- 로컬 브라우저 테스트 서버는 `tests/fixtures/lucky645-history.json`의 검증된 1~1252회 스냅샷을 `/api/lotto?type=all|latest`로 제공해 외부 원본의 일시적인 응답 지연과 무관하게 UI·연구 엔진을 재현합니다. 이 고정 데이터는 테스트 서버 전용이며, `deployed-site-smoke`는 운영 도메인의 실시간 API와 실제 데이터를 계속 검증합니다.
 - `deployed-site-smoke`: `auto-one-lucky645.vercel.app`과 `lucky645-seven.vercel.app` 운영 주소에 실제 접속해 Chromium 검증
 - 코드가 바뀌면 PR 단계에서 검증하며, main push 시 배포가 끝날 시간을 둔 뒤 운영 주소를 다시 확인합니다.
 
