@@ -8,6 +8,9 @@ const urls = (process.env.LUCKY645_URLS || 'https://auto-one-lucky645.vercel.app
 for (const baseURL of urls) {
   test(`LUCKY 645 backtest range recalculation: ${baseURL}`, async ({ page }) => {
     await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
+    const csvResponse = await page.request.get(baseURL + '/api/lotto?type=csv');
+    const csvBody = await csvResponse.text();
+    console.log('CSV proxy diagnostic:', csvResponse.status(), csvResponse.headers()['content-type'], csvBody.slice(0, 700));
     await page.locator('#sideNav button[data-page="generator"]').click();
     await page.locator('#quantity').selectOption('1');
     await page.locator('#generateBtn').click();
