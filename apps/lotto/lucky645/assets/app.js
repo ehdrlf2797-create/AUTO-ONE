@@ -3061,9 +3061,15 @@ function normalizeCloudTombstones(rows) {
     if (!item) continue;
     const key = item.category + ':' + item.record_key;
     const previous = latestByKey.get(key);
-    if (!previous || Date.parse(item.deleted_at) > Date.parse(previous.deleted_at) ||
-        (!previous.numbers_key && item.numbers_key)) {
+    if (!previous) {
       latestByKey.set(key, item);
+    } else {
+      const newest = Date.parse(item.deleted_at) > Date.parse(previous.deleted_at) ? item : previous;
+      const numbersKey = item.numbers_key || previous.numbers_key;
+      latestByKey.set(key, {
+        ...newest,
+        ...(numbersKey ? { numbers_key: numbersKey } : {})
+      });
     }
   }
   return Array.from(latestByKey.values());
