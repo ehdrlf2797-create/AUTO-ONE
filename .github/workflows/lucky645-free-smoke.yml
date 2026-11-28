@@ -69,5 +69,23 @@ jobs:
       - name: Test public deployments in Chromium
         working-directory: apps/lotto/lucky645
         env:
-          LUCKY645_URLS: ${{ inputs.urls || 'https://auto-one-lucky645.vercel.app,https://lucky645-seven.vercel.app' }}
+          LUCKY645_URLS: ${{ inputs.urls || 'https://auto-one-lucky645.vercel.app' }}
+        run: npm run test:e2e
+
+  legacy-domain-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install browser test dependencies
+        working-directory: apps/lotto/lucky645
+        run: |
+          npm install --no-package-lock
+          npx playwright install --with-deps chromium
+      - name: Test legacy public domain in Chromium
+        working-directory: apps/lotto/lucky645
+        env:
+          LUCKY645_URLS: https://lucky645-seven.vercel.app
         run: npx playwright test tests/e2e/lucky645.spec.cjs
