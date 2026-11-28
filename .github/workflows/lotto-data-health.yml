@@ -1,0 +1,41 @@
+name: LUCKY 645 Weekly Data Health
+
+on:
+  schedule:
+    - cron: '0 14 * * 6'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/lotto/lucky645/scripts/lotto-data-health.cjs'
+      - 'apps/lotto/lucky645/assets/draw-domain.js'
+      - 'apps/lotto/lucky645/assets/data-source.js'
+      - 'apps/lotto/lucky645/api/lotto.js'
+      - '.github/workflows/lotto-data-health.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/lotto/lucky645/scripts/lotto-data-health.cjs'
+      - 'apps/lotto/lucky645/assets/draw-domain.js'
+      - 'apps/lotto/lucky645/assets/data-source.js'
+      - 'apps/lotto/lucky645/api/lotto.js'
+      - '.github/workflows/lotto-data-health.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lucky645-weekly-data-health-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-lottery-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check official result, JSON mirrors, CSV and round continuity
+        working-directory: apps/lotto/lucky645
+        run: node scripts/lotto-data-health.cjs
