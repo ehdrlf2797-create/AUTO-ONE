@@ -58,7 +58,7 @@ for (const baseURL of urls) {
       await saveAll.click();
       await expect(saveAll).toBeDisabled();
 
-      const storedBeforeReload = await page.evaluate(() => JSON.parse(localStorage.getItem('lucky645_saved') || '[]'));
+      const storedBeforeReload = await page.evaluate(() => JSON.parse(localStorage.getItem('lucky645_saved::local') || '[]'));
       expect(storedBeforeReload).toHaveLength(3);
       expect(storedBeforeReload.map(entry => entry.numbers.join('-')).sort()).toEqual([...combinations].sort());
 
@@ -66,7 +66,7 @@ for (const baseURL of urls) {
       await page.locator('#sideNav button[data-page="saved"]').click();
       await expect(page.locator('#savedCount')).toContainText('3 조합');
       await expect(page.locator('#savedList .result-row')).toHaveCount(3);
-      const storedAfterReload = await page.evaluate(() => JSON.parse(localStorage.getItem('lucky645_saved') || '[]'));
+      const storedAfterReload = await page.evaluate(() => JSON.parse(localStorage.getItem('lucky645_saved::local') || '[]'));
       expect(storedAfterReload).toHaveLength(3);
     });
 
