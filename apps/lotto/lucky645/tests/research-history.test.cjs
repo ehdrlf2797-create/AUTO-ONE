@@ -159,7 +159,61 @@ function validReport(id, createdAt) {
   };
 }
 
-function validMonteCarlo() {\n  const attempts = 10;\n  const numberCounts = Array(46).fill(0);\n  for (let number = 1; number <= 6; number++) numberCounts[number] = 10;\n  return {\n    attempts, numberCounts, matchCounts: [10, 0, 0, 0, 0, 0, 0],\n    groupedObserved: [10, 0, 0, 0], groupedExpected: [10, 0, 0, 0],\n    totalSelections: 60, expectedPerNumber: 60 / 45, chiSquare: 0\n  };\n}\n\ntest('normalizes report Monte Carlo totals and rejects inconsistent distributions', () => {\n  const report = validReport('monte-ok', '2026-11-18T00:00:00.000Z');\n  report.monteCarlo = validMonteCarlo();\n  report.monteCarlo.attempts = '10';\n  const normalized = archive.normalizeReport(report);\n  assert.equal(normalized.monteCarlo.attempts, 10);\n  assert.equal(normalized.monteCarlo.totalSelections, 60);\n  const invalid = validReport('monte-bad', '2026-11-18T00:00:00.000Z');\n  invalid.monteCarlo = validMonteCarlo();\n  invalid.monteCarlo.groupedObserved = [9, 0, 0, 0];\n  assert.equal(archive.normalizeReport(invalid).monteCarlo, null);\n});\n\ntest('normalizes and bounds research candidates and merges by stable strategy ID', () => {\n  const rows = archive.normalizeCandidates([\n    { id: 'candidate-a', label: '전략 A', testCount: '250', delta: '0.02', zScore: '3.6', createdAt: '2026-11-18T00:00:00.000Z' },\n    { id: 'candidate-a', label: '중복 전략', delta: 0.03 },\n    { id: 'x'.repeat(129), label: '너무 긴 ID' },\n    { id: 'candidate-b', label: '전략 B', delta: 99 }\n  ]);\n  assert.equal(rows.length, 2);\n  assert.equal(rows[0].testCount, 250);\n  assert.equal(rows[0].delta, 0.02);\n  assert.equal(rows[1].delta, 0);\n  const merged = archive.mergeCandidates(rows, [{ id: 'candidate-a', label: '로컬 최신본', delta: 0.04 }]);\n  assert.equal(merged.length, 2);\n  assert.equal(merged[0].label, '로컬 최신본');\n});\n\ntest('validates stored research backup snapshots before allowing restore', () => {\n  const report = validReport('backup-a', '2026-11-18T00:00:00.000Z');\n  const backup = archive.normalizeBackup({\n    userId: 'user-a', createdAt: '2026-11-19T00:00:00.000Z',\n    runs: [report], report, candidates: [{ id: 'candidate-a', label: '전략 A', delta: 0.02 }]\n  });\n  assert.equal(backup.userId, 'user-a');\n  assert.equal(backup.runs[0].runId, 'backup-a');\n  assert.equal(backup.candidates.length, 1);\n  assert.throws(() => archive.normalizeBackup({\n    createdAt: '2026-11-19T00:00:00.000Z', runs: [{ version: 99 }]\n  }));\n});\n\ntest('validates the exported research archive schema and normalizes timestamps', () => {
+function validMonteCarlo() {
+  const attempts = 10;
+  const numberCounts = Array(46).fill(0);
+  for (let number = 1; number <= 6; number++) numberCounts[number] = 10;
+  return {
+    attempts, numberCounts, matchCounts: [10, 0, 0, 0, 0, 0, 0],
+    groupedObserved: [10, 0, 0, 0], groupedExpected: [10, 0, 0, 0],
+    totalSelections: 60, expectedPerNumber: 60 / 45, chiSquare: 0
+  };
+}
+
+test('normalizes report Monte Carlo totals and rejects inconsistent distributions', () => {
+  const report = validReport('monte-ok', '2026-11-18T00:00:00.000Z');
+  report.monteCarlo = validMonteCarlo();
+  report.monteCarlo.attempts = '10';
+  const normalized = archive.normalizeReport(report);
+  assert.equal(normalized.monteCarlo.attempts, 10);
+  assert.equal(normalized.monteCarlo.totalSelections, 60);
+  const invalid = validReport('monte-bad', '2026-11-18T00:00:00.000Z');
+  invalid.monteCarlo = validMonteCarlo();
+  invalid.monteCarlo.groupedObserved = [9, 0, 0, 0];
+  assert.equal(archive.normalizeReport(invalid).monteCarlo, null);
+});
+
+test('normalizes and bounds research candidates and merges by stable strategy ID', () => {
+  const rows = archive.normalizeCandidates([
+    { id: 'candidate-a', label: '전략 A', testCount: '250', delta: '0.02', zScore: '3.6', createdAt: '2026-11-18T00:00:00.000Z' },
+    { id: 'candidate-a', label: '중복 전략', delta: 0.03 },
+    { id: 'x'.repeat(129), label: '너무 긴 ID' },
+    { id: 'candidate-b', label: '전략 B', delta: 99 }
+  ]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].testCount, 250);
+  assert.equal(rows[0].delta, 0.02);
+  assert.equal(rows[1].delta, 0);
+  const merged = archive.mergeCandidates(rows, [{ id: 'candidate-a', label: '로컬 최신본', delta: 0.04 }]);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].label, '로컬 최신본');
+});
+
+test('validates stored research backup snapshots before allowing restore', () => {
+  const report = validReport('backup-a', '2026-11-18T00:00:00.000Z');
+  const backup = archive.normalizeBackup({
+    userId: 'user-a', createdAt: '2026-11-19T00:00:00.000Z',
+    runs: [report], report, candidates: [{ id: 'candidate-a', label: '전략 A', delta: 0.02 }]
+  });
+  assert.equal(backup.userId, 'user-a');
+  assert.equal(backup.runs[0].runId, 'backup-a');
+  assert.equal(backup.candidates.length, 1);
+  assert.throws(() => archive.normalizeBackup({
+    createdAt: '2026-11-19T00:00:00.000Z', runs: [{ version: 99 }]
+  }));
+});
+
+test('validates the exported research archive schema and normalizes timestamps', () => {
   const rows = archive.normalizeArchive({
     schema: 'lucky645-research-history-v1',
     runs: [validReport('run-a', '2026-11-18T00:00:00.000Z')]
