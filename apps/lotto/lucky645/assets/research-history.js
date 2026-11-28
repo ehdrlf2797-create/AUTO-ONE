@@ -103,6 +103,9 @@
         groupedObserved.every(value => value >= 0) && groupedExpected.every(Number.isFinite) &&
         numberCounts.reduce((sum, value) => sum + value, 0) === attempts * 6 &&
         matchCounts.reduce((sum, value) => sum + value, 0) === attempts &&
+        groupedObserved[0] === matchCounts[0] && groupedObserved[1] === matchCounts[1] &&
+        groupedObserved[2] === matchCounts[2] &&
+        groupedObserved[3] === matchCounts[3] + matchCounts[4] + matchCounts[5] + matchCounts[6] &&
         groupedObserved.reduce((sum, value) => sum + value, 0) === attempts &&
         Math.abs(groupedExpected.reduce((sum, value) => sum + value, 0) - attempts) < 0.001 &&
         totalSelections === attempts * 6 && Math.abs(expectedPerNumber - (attempts * 6 / 45)) < 0.001 && Number.isFinite(chiSquare);
@@ -161,7 +164,7 @@
     }
     const report = backup.report ? normalizeReport(backup.report) : null;
     return {
-      userId: typeof backup.userId === 'string' && backup.userId.length <= 256 ? backup.userId : 'local',
+      userId: typeof backup.userId === 'string' && backup.userId.trim() && backup.userId.length <= 256 ? backup.userId : 'local',
       createdAt: new Date(Date.parse(backup.createdAt)).toISOString(),
       runs, report, candidates: normalizeCandidates(backup.candidates)
     };
