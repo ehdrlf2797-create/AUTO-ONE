@@ -214,3 +214,12 @@ Vercel 프로젝트의 Root Directory를 `apps/lotto/lucky645`로 설정하고 F
 - GitHub `all.json` 및 `latest.json`: 1251회까지 제공되어 공식/CSV보다 1회차 지연
 - 공식 결과와 CSV는 일치합니다. JSON 미러의 갱신 지연은 주간 자동 점검 경고로 추적합니다.
 
+
+## 콘텐츠 보안 정책 (2026-11-29)
+
+- Vercel 응답에 Content Security Policy를 적용해 기본 출처와 스크립트를 현재 앱 origin으로 제한하고, 인라인 스크립트 및 HTML 이벤트 핸들러를 차단합니다.
+- 공식 동행복권 API, 공개 누적 JSON 미러, CSV, LUCKY 645 Supabase 프로젝트만 `connect-src` 허용 목록에 포함했습니다.
+- 기존 화면의 인라인 스타일 속성과 팝업 보고서 스타일을 유지하기 위해 `style-src 'unsafe-inline'`은 임시로 남겼습니다. 스타일 정리 후 제거할 수 있습니다.
+- 홈 화면 및 당첨 확인 화면의 인라인 `onclick` 네 곳을 공통 `data-page` 이벤트 처리로 전환했습니다.
+- UI 회귀 테스트가 CSP 지시문, 네트워크 허용 원본, 인라인 핸들러 및 인라인 스크립트 부재를 확인합니다.
+- CSP는 추가 방어 계층이며 모든 DOM 삽입의 안전성이나 침투 테스트 완료를 의미하지 않습니다.
