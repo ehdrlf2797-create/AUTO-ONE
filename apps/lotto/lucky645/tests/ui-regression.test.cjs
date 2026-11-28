@@ -305,7 +305,7 @@ test('data-source adapter retains the canonical source and fallback endpoint con
   assert.equal(endpoints.latestMirror,'https://raw.githubusercontent.com/visionary153/lotto-api/main/results/latest.json');
   assert.equal(endpoints.roundProxy,'/api/lotto?type=round');
   assert.equal(endpoints.officialRound,'https://www.dhlottery.co.kr/lt645/selectPstLt645InfoNew.do');
-  assert.equal(endpoints.csvHistory,'https://cashlogy.kr/lotto/excel.csv');
+  assert.deepEqual(Array.from(endpoints.csvHistory), ['/api/lotto?type=csv','https://cashlogy.kr/lotto/excel.csv']);
 
   const start=app.indexOf('async function refreshData(showToast = true)');
   const end=app.indexOf('\nfunction ',start);
@@ -731,7 +731,7 @@ test('refresh failure reports the error and releases the retry control', async (
     API_PROXY_LATEST:'/api/lotto?type=latest',
     API_LATEST:'https://official.invalid/latest',
     API_LATEST_FALLBACK:'https://mirror.invalid/latest',
-    CSV_FALLBACK:'https://csv.invalid/history.csv',
+    CSV_FALLBACKS:['/api/lotto?type=csv','https://csv.invalid/history.csv'],
     getJson:async () => { throw new Error('source_unavailable'); },
     getText:async () => { throw new Error('csv_unavailable'); },
     isUnavailableLocalProxy:() => false,
