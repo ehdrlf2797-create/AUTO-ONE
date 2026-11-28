@@ -4,6 +4,7 @@ const OFFICIAL_LATEST_URL = 'https://www.dhlottery.co.kr/lt645/selectPstLt645Inf
 const CSV_HISTORY_URL = 'https://cashlogy.kr/lotto/excel.csv';
 const CSV_TTL_MS = 6 * 60 * 60 * 1000;
 const CSV_MAX_CHARS = 8 * 1024 * 1024;
+const JSON_MAX_CHARS = 16 * 1024 * 1024;
 const HISTORY_SOURCES = [
   'https://raw.githubusercontent.com/visionary153/lotto-api/main/results/all.json',
   'https://visionary153.github.io/lotto-api/results/all.json'
@@ -173,8 +174,15 @@ async function fetchJson(url) {
   if (!response.ok) throw new Error(`upstream_http_${response.status}`);
 
   const contentType = response.headers.get('content-type') || '';
+  const declaredLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > JSON_MAX_CHARS) {
+    throw new Error('upstream_json_response_too_large');
+  }
   const body = await response.text();
-  if (!body || contentType.includes('text/html') || body.trimStart().startsWith('<')) {
+  if (!body || body.length > JSON_MAX_CHARS) {
+    throw new Error('upstream_json_response_too_large');
+  }
+  if (contentType.includes('text/html') || body.trimStart().startsWith('<')) {
     throw new Error('upstream_non_json_response');
   }
 
@@ -198,6 +206,10 @@ async function getCsvHistory() {
   if (!response.ok) throw new Error(`csv_upstream_http_${response.status}`);
 
   const contentType = response.headers.get('content-type') || '';
+  const declaredLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > CSV_MAX_CHARS) {
+    throw new Error('csv_upstream_invalid_response');
+  }
   const text = await response.text();
   if (!text || text.length > CSV_MAX_CHARS ||
       contentType.includes('text/html') || text.trimStart().startsWith('<')) {
@@ -389,5 +401,8 @@ module.exports.__test = {
   extractOfficialLatest,
   extractHistory,
   isContinuousHistory,
-  getCsvHistory
+  getCsvHistory,
+  fetchJson,
+  JSON_MAX_CHARS,
+  CSV_MAX_CHARS
 };
