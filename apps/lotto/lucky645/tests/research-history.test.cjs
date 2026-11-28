@@ -60,7 +60,7 @@ function contextWithStorage(initial = {}) {
     researchCandidates: [],
     researchCompareRunId: '',
     elements: new Map(['researchStrategyResults','researchMonteCarloResults','researchStrategySummary','researchMonteCarloSummary'].map(id => [id, { innerHTML: '', textContent: '', className: '' }])),
-    $(id) { return this.elements.get(id) || null; },
+    $(id) { return context.elements.get(id) || null; },
     formatNumber(value) { return Number(value || 0).toLocaleString('ko-KR'); },
     escapeHtml(value) { return String(value).replace(/[&<>\"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch])); },
     toast() {},
