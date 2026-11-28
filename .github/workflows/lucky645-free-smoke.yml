@@ -73,5 +73,6 @@ jobs:
         working-directory: apps/lotto/lucky645
         env:
           LUCKY645_URLS: ${{ inputs.urls || 'https://auto-one-lucky645.vercel.app,https://lucky645-seven.vercel.app' }}
+          LUCKY645_CLOUD_TEST_URL: https://lucky645-seven.vercel.app
         run: npm run test:e2e
 
