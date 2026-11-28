@@ -70,6 +70,46 @@ for (const baseURL of urls) {
       expect(storedAfterReload).toHaveLength(3);
     });
 
+
+    test('runs a simulation, saves its profile, and creates savable combinations from it', async ({ page }) => {
+      await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
+      await page.locator('#sideNav button[data-page="simulation"]').click();
+      await page.locator('#simulationStudioCount').selectOption('1000');
+      await page.locator('#runSimulationStudioBtn').click();
+      await expect(page.locator('#simulationStudioProgress')).toContainText('1,000회 실험 완료', { timeout: 15_000 });
+      await expect(page.locator('#simulationFrequencyChart')).not.toHaveClass(/empty/);
+      await expect(page.locator('#simulationDrawCount')).toHaveText('1,000');
+
+      const saveProfile = page.locator('#saveSimulationResultBtn');
+      await expect(saveProfile).toBeEnabled();
+      await saveProfile.click();
+      const profiles = await page.evaluate(() => JSON.parse(localStorage.getItem('lucky645_simulation_history_v1::local') || '[]'));
+      expect(profiles).toHaveLength(1);
+      expect(profiles[0].attempts).toBe(1000);
+      expect(profiles[0].counts).toHaveLength(45);
+      expect(profiles[0].counts.reduce((sum, value) => sum + value, 0)).toBe(6000);
+
+      await page.locator('#simulationTicketQuantity').selectOption('3');
+      await page.locator('#buildSimulationTicketsBtn').click();
+      await expect(page.locator('#simulationTicketsOutput .result-row')).toHaveCount(3);
+      await expect(page.locator('#saveSimulationTicketsBtn')).toBeEnabled();
+      await page.locator('#saveSimulationTicketsBtn').click();
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lucky645_saved::local') || '[]'));
+      expect(saved).toHaveLength(3);
+      for (const entry of saved) {
+        expect(entry.numbers).toHaveLength(6);
+        expect(new Set(entry.numbers).size).toBe(6);
+        expect(entry.numbers.every(number => Number.isInteger(number) && number >= 1 && number <= 45)).toBeTruthy();
+      }
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('#sideNav button[data-page="simulation"]').click();
+      await expect(page.locator('#simulationProfileSelect option')).toHaveCount(1);
+      await expect(page.locator('#simulationProfileSelect')).toBeEnabled();
+      expect(await page.locator('#simulationProfileSelect').inputValue()).toBe(profiles[0].id);
+      await expect(page.locator('#simulationDrawCount')).toHaveText('1,000');
+    });
+
     test('opens research and simulation sections without a navigation error', async ({ page }) => {
       await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
       for (const target of ['simulation', 'research', 'analytics', 'saved', 'checker', 'history']) {
