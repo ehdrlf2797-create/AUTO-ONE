@@ -45,7 +45,7 @@ for (const baseURL of urls) {
       const combinations = [];
       for (const row of await resultRows.all()) {
         const text = await row.locator('.result-balls').innerText();
-        const numbers = text.match(/\\d+/g).map(Number);
+        const numbers = text.match(/\d+/g).map(Number);
         expect(numbers).toHaveLength(6);
         expect(new Set(numbers).size).toBe(6);
         expect(numbers.every(number => Number.isInteger(number) && number >= 1 && number <= 45)).toBeTruthy();
