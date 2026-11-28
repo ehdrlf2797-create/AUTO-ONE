@@ -2966,7 +2966,9 @@ function reloadAccountScopedState() {
 function saveCloudSession(session) {
   const previousUserId=cloudSession?.user?.id||'';
   const nextUserId=session?.user?.id||'';
-  if(previousUserId!==nextUserId&&nextUserId)activateAccountStorageScope(nextUserId);
+  if(previousUserId!==nextUserId&&nextUserId&&!activateAccountStorageScope(nextUserId)){
+    throw new Error('기기 저장 공간이 부족해 계정 데이터 전환을 완료하지 못했습니다. 기존 로컬 데이터는 유지되었습니다. 저장 공간을 확보한 뒤 다시 로그인해 주세요.');
+  }
   if(previousUserId!==nextUserId){
     cloudSessionGeneration++;
     clearTimeout(cloudSyncTimer);
