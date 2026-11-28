@@ -3074,6 +3074,34 @@ function normalizeCloudTombstones(rows) {
   }
   return Array.from(latestByKey.values());
 }
+function mergeCloudTombstones(localRows, remoteRows) {
+  const merged = new Map(
+    normalizeCloudTombstones(localRows).map(item => [item.category + ':' + item.record_key, item])
+  );
+  for (const row of (Array.isArray(remoteRows) ? remoteRows : [])) {
+    if (!row || !row.deleted_at) continue;
+    const item = normalizeCloudTombstone({
+      category: row.category,
+      record_key: row.record_key,
+      deleted_at: row.deleted_at,
+      numbers_key: row.numbers_key ?? row.payload?.numbers_key
+    });
+    if (!item) continue;
+    const key = item.category + ':' + item.record_key;
+    const previous = merged.get(key);
+    if (!previous) {
+      merged.set(key, item);
+      continue;
+    }
+    const newest = Date.parse(item.deleted_at) > Date.parse(previous.deleted_at) ? item : previous;
+    const numbersKey = item.numbers_key || previous.numbers_key;
+    merged.set(key, {
+      ...newest,
+      ...(numbersKey ? { numbers_key: numbersKey } : {})
+    });
+  }
+  return Array.from(merged.values());
+}
 function loadCloudTombstones() {
   try {
     const rows = JSON.parse(appStorageGet(cloudTombstonesStorageKey()) || '[]');
@@ -3383,13 +3411,8 @@ async function performCloudSync() {
     winningNumbers:[...(row.winningNumbers||[])]
   }));
   const previousAutoCheckMeta={...autoCheckMeta};
-  const tombstoneMap=new Map(loadCloudTombstones().map(row=>[row.category+':'+row.record_key,row]));
-  (remote||[]).filter(row=>row.deleted_at).forEach(row=>tombstoneMap.set(row.category+':'+row.record_key,{
-    category:row.category,
-    record_key:row.record_key,
-    deleted_at:row.deleted_at,
-    ...(typeof row.payload?.numbers_key==='string'?{numbers_key:row.payload.numbers_key}:{})
-  }));
+  const tombstoneRows = mergeCloudTombstones(loadCloudTombstones(), remote);
+  const tombstoneMap = new Map(tombstoneRows.map(row => [row.category + ':' + row.record_key, row]));
   const deleted=new Set([...tombstoneMap.keys()]);
   const deletedSavedNumbers=deletedSavedNumberMap([...tombstoneMap.values()]);
   const remoteSavedRows=[];
