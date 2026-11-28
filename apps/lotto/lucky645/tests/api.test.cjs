@@ -7,7 +7,9 @@ const {
   normalizeDraw,
   extractOfficialLatest,
   extractHistory,
-  isContinuousHistory
+  isContinuousHistory,
+  fetchJson,
+  JSON_MAX_CHARS
 } = require('../api/lotto.js').__test;
 
 const officialRound = {
@@ -146,6 +148,50 @@ test('does not derive payout when any rank is incomplete', () => {
     ]
   });
   assert.equal(draw.totalPrizePayout, null);
+});
+
+test('JSON upstream response limits reject oversized declared payloads before reading', async () => {
+  const originalFetch = global.fetch;
+  let textCalled = false;
+  global.fetch = async (_url, options) => {
+    assert.equal(options.method, 'GET');
+    return {
+      ok: true,
+      status: 200,
+      headers: {
+        get: name => name === 'content-length'
+          ? String(JSON_MAX_CHARS + 1)
+          : 'application/json; charset=utf-8'
+      },
+      text: async () => {
+        textCalled = true;
+        throw new Error('oversized upstream body must not be read');
+      }
+    };
+  };
+
+  try {
+    await assert.rejects(fetchJson('https://trusted.example.invalid/data.json'), /upstream_json_response_too_large/);
+    assert.equal(textCalled, false);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('JSON upstream response limits also validate the actual body when Content-Length is absent', async () => {
+  const originalFetch = global.fetch;
+  global.fetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: {get: name => name === 'content-type' ? 'application/json' : null},
+    text: async () => ' '.repeat(JSON_MAX_CHARS + 1)
+  });
+
+  try {
+    await assert.rejects(fetchJson('https://trusted.example.invalid/data.json'), /upstream_json_response_too_large/);
+  } finally {
+    global.fetch = originalFetch;
+  }
 });
 
 test('status endpoint documents that cache metrics are per serverless instance', async () => {
