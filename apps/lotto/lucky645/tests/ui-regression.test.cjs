@@ -550,7 +550,7 @@ test('account-owned browser records use isolated namespaces and migrate legacy d
 
 test('account storage module migrates legacy data once and isolates accounts', () => {
   const storage = new Map([
-    ['lucky645_saved','legacy-ticket-data'],
+    ['lucky645_saved::local','local-ticket-data'],
     ['lucky645_simulation_history_v1','legacy-sim-data']
   ]);
   const localStorage = {
@@ -569,8 +569,9 @@ test('account storage module migrates legacy data once and isolates accounts', (
   });
 
   assert.equal(scope.activate('account-A'),true);
-  assert.equal(storage.get('lucky645_saved::account-A'),'legacy-ticket-data');
+  assert.equal(storage.get('lucky645_saved::account-A'),'local-ticket-data');
   assert.equal(storage.get('lucky645_simulation_history_v1::account-A'),'legacy-sim-data');
+  assert.equal(storage.has('lucky645_saved::local'),false);
   assert.equal(storage.has('lucky645_saved'),false);
 
   activeUser='account-A';
@@ -587,10 +588,11 @@ test('account storage module migrates legacy data once and isolates accounts', (
   activeUser='account-B';
   assert.equal(scope.get('lucky645_saved'),'account-B-ticket');
   assert.equal(scope.key('unscoped'),'unscoped');
+  assert.equal(scope.activate('account-A'),true);
 });
 
 test('account storage migration failure preserves legacy data and does not mark the account as initialized', () => {
-  const storage = new Map([['lucky645_saved','legacy-ticket-data']]);
+  const storage = new Map([['lucky645_saved::local','local-ticket-data']]);
   let failScopedWrite = true;
   const localStorage = {
     getItem:key=>storage.has(key)?storage.get(key):null,
@@ -610,11 +612,12 @@ test('account storage migration failure preserves legacy data and does not mark 
   });
 
   assert.equal(scope.activate('account-A'),false);
-  assert.equal(storage.get('lucky645_saved'),'legacy-ticket-data');
+  assert.equal(storage.get('lucky645_saved::local'),'local-ticket-data');
   assert.equal(storage.has('seen'),false);
   failScopedWrite=false;
   assert.equal(scope.activate('account-A'),true);
-  assert.equal(storage.get('lucky645_saved::account-A'),'legacy-ticket-data');
+  assert.equal(storage.get('lucky645_saved::account-A'),'local-ticket-data');
+  assert.equal(storage.has('lucky645_saved::local'),false);
   assert.equal(storage.has('lucky645_saved'),false);
 });
 
@@ -1303,4 +1306,32 @@ test('saved backup controls disclose full-history archive and replacement behavi
   assert.match(app,/이 브라우저의 현재 계정 로컬 번호 보관함·확인 이력·자동 확인 기준/);
   assert.match(app,/blob\.size>MAX_BACKUP_FILE_SIZE/);
   assert.match(app,/12MiB를 초과해 앱에서 바로 불러올 수 없습니다/);
+});
+
+
+test('account migration merges existing, local, and legacy JSON arrays without dropping records', () => {
+  const storage = new Map([
+    ['lucky645_saved::account-A', JSON.stringify([{ id: 'account', numbers: [1,2,3,4,5,6] }])],
+    ['lucky645_saved::local', JSON.stringify([{ id: 'local', numbers: [7,8,9,10,11,12] }])],
+    ['lucky645_saved', JSON.stringify([{ id: 'legacy', numbers: [13,14,15,16,17,18] }])]
+  ]);
+  const localStorage = {
+    getItem:key=>storage.has(key)?storage.get(key):null,
+    setItem:(key,value)=>storage.set(key,String(value)),
+    removeItem:key=>storage.delete(key)
+  };
+  const context = { window: {} };
+  vm.runInNewContext(storageScopeSource, context);
+  const scope = context.window.Lucky645Storage.createAccountStorage({
+    storage: localStorage,
+    scopedKeys: ['lucky645_saved'],
+    seenKey: 'seen',
+    getCurrentUserId: () => null
+  });
+
+  assert.equal(scope.activate('account-A'), true);
+  const merged = JSON.parse(storage.get('lucky645_saved::account-A'));
+  assert.deepEqual(merged.map(item => item.id), ['account','local','legacy']);
+  assert.equal(storage.has('lucky645_saved::local'), false);
+  assert.equal(storage.has('lucky645_saved'), false);
 });
