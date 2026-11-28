@@ -38,6 +38,19 @@ for (const baseURL of urls) {
       return { count: cached.length, nullSales: cached.filter(draw => draw.totalSales == null).length, nullPayout: cached.filter(draw => draw.totalPrizePayout == null).length, first: cached[0] && { round: cached[0].round, totalSales: cached[0].totalSales, source: cached[0].source }, last: cached.at(-1) && { round: cached.at(-1).round, totalSales: cached.at(-1).totalSales, source: cached.at(-1).source } };
     });
     console.log('Persisted draw cache audit:', JSON.stringify(cacheAudit));
+    const mergeAudit = await page.evaluate(csv => {
+      const domain = window.Lucky645DataDomain.createDomain();
+      const adapter = window.Lucky645DataSource.createAdapter({ normalizeDraw: domain.normalizeDraw });
+      const parsed = adapter.parseCsv(csv);
+      const cached = JSON.parse(localStorage.getItem('lucky645_draws_cache_v1') || '[]');
+      const base = cached.find(draw => draw.round === 1);
+      const extra = parsed.find(draw => draw.round === 1);
+      if (!base || !extra) return { hasBase: Boolean(base), hasExtra: Boolean(extra) };
+      extra.source = 'Cashlogy CSV 서버 프록시';
+      const merged = domain.mergeDraws([base], [extra])[0];
+      return { baseSales: base.totalSales, extraSales: extra.totalSales, mergedSales: merged.totalSales, baseSource: base.source, extraSource: extra.source, mergedSource: merged.source, baseTrust: domain.sourceTrust(base.source), extraTrust: domain.sourceTrust(extra.source) };
+    }, csvBody);
+    console.log('CSV merge diagnostic:', JSON.stringify(mergeAudit));
     await page.locator('#sideNav button[data-page="saved"]').click();
     await page.locator('#savedBacktestRange').selectOption('100');
     await page.locator('#runSavedBacktestBtn').click();
