@@ -305,7 +305,7 @@ test('static assets use explicit cache versions and load shared modules before a
   assert.ok(html.includes('<script defer src="/assets/storage-scope.js?v=20261124-storage-scope-1"></script>'));
   assert.ok(html.includes('<script defer src="/assets/export-utils.js?v=20261124-export-utils-1"></script>'));
   assert.ok(html.includes('<script defer src="/assets/data-source.js?v=20261125-data-source-1"></script>'));
-  assert.ok(html.includes('<script defer src="/assets/app.js?v=20261125-data-source-1"></script>'));
+  assert.ok(html.includes('<script defer src="/assets/app.js?v=20261129-research-storage-2"></script>'));
   for (const modulePath of ['/assets/storage-scope.js','/assets/export-utils.js','/assets/data-source.js']) {
     assert.ok(html.indexOf(modulePath) < html.indexOf('/assets/app.js'),
       modulePath+' must load before the app entry point');
@@ -455,7 +455,7 @@ test('research lab is reachable and exposes fixed research configuration', () =>
   assert.match(html, /id="exportResearchHistoryBtn"/);
   assert.match(html, /id="importResearchHistoryBtn"/);
   assert.match(html, /id="researchHistoryImportFile"/);
-  assert.match(html, /\/assets\/research-history\.js\?v=20261122-import-session-guard-1/);
+  assert.match(html, /\/assets\/research-history\.js\?v=20261129-research-storage-2/);
   assert.match(app, /function importResearchHistoryFile\(file\)/);
   assert.match(app, /function renderResearchHistory\(\)/);
   assert.match(app, /function exportResearchHistory\(\)/);
