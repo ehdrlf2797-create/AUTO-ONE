@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "craft-anything": {
+      "command": "craft-anything-cli",
+      "args": [
+        "--clean-room",
+        "--project",
+        ".craft-anything/auto-one.cany",
+        "mcp",
+        "--restricted",
+        "--allow-web",
+        "--allow-capture"
+      ]
+    }
+  }
+}
