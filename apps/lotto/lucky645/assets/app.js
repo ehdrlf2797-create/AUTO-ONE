@@ -34,7 +34,9 @@ const API_LATEST = DATA_SOURCE_ENDPOINTS.officialLatest;
 const API_LATEST_FALLBACK = DATA_SOURCE_ENDPOINTS.latestMirror;
 const API_PROXY_BATCH = DATA_SOURCE_ENDPOINTS.roundProxy;
 const API_BATCH = DATA_SOURCE_ENDPOINTS.officialRound;
-const CSV_FALLBACK = DATA_SOURCE_ENDPOINTS.csvHistory;
+const CSV_FALLBACKS = Array.isArray(DATA_SOURCE_ENDPOINTS.csvHistory)
+  ? DATA_SOURCE_ENDPOINTS.csvHistory
+  : [DATA_SOURCE_ENDPOINTS.csvHistory];
 const dataSourceAdapter = window.Lucky645DataSource.createAdapter({ normalizeDraw });
 const { getJson, getText, isUnavailableLocalProxy, parseCsv } = dataSourceAdapter;
 
@@ -777,16 +779,23 @@ async function refreshData(showToast = true) {
     // CSV 사본은 회차 누락 보완뿐 아니라 JSON에 없는 공식 판매액도 채웁니다.
     const needsCsvEnrichment = draws.some(draw => draw.totalSales == null || draw.totalPrizePayout == null);
     if (!historicalSource || !isContinuousHistory(draws) || needsCsvEnrichment) {
-      try {
-        const csv = await getText(CSV_FALLBACK, 10000);
-        const parsed = parseCsv(csv);
-        const csvAudit = auditDraws(parsed);
-        if (parsed.length >= 1000 && csvAudit.isContinuous) {
-          parsed.forEach(draw => { draw.source = 'CSV 보조 사본'; });
-          draws = mergeDraws(draws, parsed);
-          historicalSource = historicalSource || 'Cashlogy CSV 자료';
-        } else if (parsed.length) errors.push('CSV 자료 정합성 확인 실패: '+summarizeHistoryAudit(csvAudit));
-      } catch (error) { errors.push(`CSV 보조 자료: ${error.message}`); }
+      for (const sourceUrl of CSV_FALLBACKS) {
+        const sourceLabel = sourceUrl.startsWith('/api/') ? 'Cashlogy CSV 서버 프록시' : 'Cashlogy CSV 자료';
+        try {
+          const csv = await getText(sourceUrl, 10000);
+          const parsed = parseCsv(csv);
+          const csvAudit = auditDraws(parsed);
+          if (parsed.length >= 1000 && csvAudit.isContinuous) {
+            parsed.forEach(draw => { draw.source = sourceLabel; });
+            draws = mergeDraws(draws, parsed);
+            historicalSource = historicalSource || sourceLabel;
+            break;
+          }
+          if (parsed.length) errors.push('CSV 자료 정합성 확인 실패: '+summarizeHistoryAudit(csvAudit));
+        } catch (error) {
+          errors.push(`CSV 보조 자료(${sourceLabel}): ${error.message}`);
+        }
+      }
     }
 
     if (!draws.length) draws = [FALLBACK_DRAW];
