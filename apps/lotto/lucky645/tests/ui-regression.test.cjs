@@ -313,7 +313,8 @@ test('data-source adapter retains the canonical source and fallback endpoint con
   assert.match(refresh,/for \(const sourceUrl of API_ALL_SOURCES\)/);
   assert.match(refresh,/for \(const endpoint of \[API_PROXY_LATEST, API_LATEST\]\)/);
   assert.match(refresh,/if \(!officialLatest\)[\s\S]*?API_LATEST_FALLBACK/);
-  assert.match(refresh,/getText\(CSV_FALLBACK, 10000\)/);
+  assert.match(refresh,/for \(const sourceUrl of CSV_FALLBACKS\)/);
+  assert.match(refresh,/getText\(sourceUrl, 10000\)/);
 });
 
 test('deployment adds clickjacking and cross-domain policy protection', () => {
