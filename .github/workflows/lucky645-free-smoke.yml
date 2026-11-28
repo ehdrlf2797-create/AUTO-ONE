@@ -1,0 +1,55 @@
+name: LUCKY 645 Free Smoke Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/lotto/lucky645/**'
+      - '.github/workflows/lucky645-free-smoke.yml'
+  pull_request:
+    paths:
+      - 'apps/lotto/lucky645/**'
+      - '.github/workflows/lucky645-free-smoke.yml'
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: 'Comma-separated deployment URLs (optional)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lucky645-free-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-and-static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run API and UI regression tests
+        working-directory: apps/lotto/lucky645
+        run: npm test
+
+  live-browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install browser test dependencies
+        working-directory: apps/lotto/lucky645
+        run: |
+          npm install --no-package-lock
+          npx playwright install --with-deps chromium
+      - name: Test deployed sites in Chromium
+        working-directory: apps/lotto/lucky645
+        env:
+          LUCKY645_URLS: ${{ inputs.urls || 'https://auto-one-lucky645.vercel.app,https://lucky645-seven.vercel.app' }}
+        run: npm run test:e2e
