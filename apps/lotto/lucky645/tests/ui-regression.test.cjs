@@ -1307,3 +1307,31 @@ test('saved backup controls disclose full-history archive and replacement behavi
   assert.match(app,/blob\.size>MAX_BACKUP_FILE_SIZE/);
   assert.match(app,/12MiB를 초과해 앱에서 바로 불러올 수 없습니다/);
 });
+
+
+test('account migration merges existing, local, and legacy JSON arrays without dropping records', () => {
+  const storage = new Map([
+    ['lucky645_saved::account-A', JSON.stringify([{ id: 'account', numbers: [1,2,3,4,5,6] }])],
+    ['lucky645_saved::local', JSON.stringify([{ id: 'local', numbers: [7,8,9,10,11,12] }])],
+    ['lucky645_saved', JSON.stringify([{ id: 'legacy', numbers: [13,14,15,16,17,18] }])]
+  ]);
+  const localStorage = {
+    getItem:key=>storage.has(key)?storage.get(key):null,
+    setItem:(key,value)=>storage.set(key,String(value)),
+    removeItem:key=>storage.delete(key)
+  };
+  const context = { window: {} };
+  vm.runInNewContext(storageScopeSource, context);
+  const scope = context.window.Lucky645Storage.createAccountStorage({
+    storage: localStorage,
+    scopedKeys: ['lucky645_saved'],
+    seenKey: 'seen',
+    getCurrentUserId: () => null
+  });
+
+  assert.equal(scope.activate('account-A'), true);
+  const merged = JSON.parse(storage.get('lucky645_saved::account-A'));
+  assert.deepEqual(merged.map(item => item.id), ['account','local','legacy']);
+  assert.equal(storage.has('lucky645_saved::local'), false);
+  assert.equal(storage.has('lucky645_saved'), false);
+});
