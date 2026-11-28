@@ -22,6 +22,8 @@ const {
   extractDraws,
   normalizeOfficial,
   isContinuousHistory,
+  auditDraws,
+  auditHistory,
   sourceTrust,
   mergeDraws
 } = drawDomain;
