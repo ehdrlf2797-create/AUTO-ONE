@@ -184,7 +184,7 @@ test('does not derive payout from duplicated rank rows', () => {
 test('CSV endpoint proxies history text with safe content headers and caching', async () => {
   const handler = require('../api/lotto.js');
   const originalFetch = global.fetch;
-  const csv = 'round,date,n1,n2,n3,n4,n5,n6,bonus\\n1,2002-12-07,10,23,29,33,37,40,16\\n';
+  const csv = ['round,date,n1,n2,n3,n4,n5,n6,bonus', '1,2002-12-07,10,23,29,33,37,40,16', ''].join('\\n');
   global.fetch = async (url, options) => {
     assert.equal(url, 'https://cashlogy.kr/lotto/excel.csv');
     assert.equal(options.method, 'GET');
