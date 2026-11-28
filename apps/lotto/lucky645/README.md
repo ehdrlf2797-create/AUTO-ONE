@@ -133,3 +133,30 @@ Vercel 프로젝트의 Root Directory를 `apps/lotto/lucky645`로 설정하고 F
 - 최신 공식/외부 최신 결과가 CSV 보조 자료와 같은 회차인 경우, 최신 결과를 선택하면서 이미 병합된 판매액·총 당첨금도 보존합니다.
 - 금액이 확인되지 않으면 `0원`으로 오해하지 않도록 `자료 없음`으로 표시합니다.
 - 전수 비교 및 필드 분석: [DATA_AUDIT_2026-11-23.md](docs/DATA_AUDIT_2026-11-23.md)
+
+
+## 운영·보안 재점검 (2026-11-28)
+
+### 배포 구성 확인
+
+- 운영 도메인 `lucky645-seven.vercel.app`은 Vercel 프로젝트 `lucky645`에 연결되어 있습니다. 이 프로젝트는 Git 자동 연결 프로젝트와 별도이며, 현재 저장소 `main`의 커밋 `5e9c62adc2dde292313b32c0e527a35f3e47a650`을 지정한 운영 배포가 `READY` 상태임을 확인했습니다.
+- GitHub 저장소에 연결된 Vercel 프로젝트는 `auto-one-lucky645`입니다. 같은 커밋의 Git 기반 운영 배포도 `READY` 상태이며, 기본 도메인은 `auto-one-lucky645.vercel.app`입니다.
+- 두 프로젝트의 Node.js 런타임은 `24.x`로 정렬했습니다. `lucky645` 프로젝트의 Root Directory는 `apps/lotto/lucky645`로 지정했습니다.
+- 운영 도메인 프로젝트와 Git 연결 프로젝트를 하나로 합치거나 도메인을 이동하지 않았습니다. 도메인 이전은 공개 사이트의 실제 브라우저 검증과 롤백 계획을 마친 뒤 별도 작업으로 진행해야 합니다.
+- Vercel 빌드 로그의 npm `Unknown env config "cache-dir"` 경고는 배포를 중단시키지 않았습니다. 저장소 코드 검색에서 해당 설정의 출처를 찾지 못했으므로 환경 측 설정인지 확인이 더 필요합니다.
+
+### Supabase 운영·보안 점검
+
+- 프로젝트 `lucky645-cloud` (`absljxjxrrhmswhpthol`) 상태는 `ACTIVE_HEALTHY`입니다.
+- `lucky645_sync_records`, `lucky645_research_runs` 두 공개 테이블 모두 RLS가 활성화되어 있습니다.
+- 두 테이블 모두 SELECT/INSERT/UPDATE/DELETE 정책이 `auth.uid() = user_id` 소유권 조건을 사용합니다. UPDATE 정책에는 `USING`과 `WITH CHECK`가 모두 있습니다.
+- 테이블 권한은 `authenticated` 역할에만 SELECT/INSERT/UPDATE/DELETE가 부여되어 있고, `anon` 및 `public`에는 해당 테이블 권한이 없습니다.
+- Supabase 보안 Advisor의 유일한 경고는 Auth의 유출 비밀번호 보호 비활성화입니다. 현재 Free 요금제에서는 이 기능을 활성화할 수 없으며 Pro 이상이 필요합니다. 성능 및 상태 Advisor에서는 추가 항목이 발견되지 않았습니다.
+- 사용자 데이터 행의 내용은 보안 점검을 위해 조회하지 않았습니다.
+
+### 검증 한계 및 후속 조치
+
+- GitHub PR #32와 #33의 각 CI 3개 작업이 통과한 것을 확인했습니다. 두 PR은 `main`에 병합되었습니다.
+- Vercel Git 기반 배포와 운영 도메인 프로젝트의 지정 커밋 배포는 모두 `READY`입니다.
+- 외부 브라우저 스모크 테스트는 실행 서비스의 잔액 부족으로 시작되지 않았습니다. 따라서 로그인, 실제 화면 상호작용, 모바일 실기기 및 네트워크 콘솔 검증은 완료로 간주하지 않습니다.
+- `lucky645-seven.vercel.app` 프로젝트는 현재 Git 연결 프로젝트와 별도입니다. 자동 배포의 단일 기준점을 만들려면 실제 브라우저 검증, 도메인 연결 변경, 롤백 절차를 묶어 별도 전환해야 합니다.
