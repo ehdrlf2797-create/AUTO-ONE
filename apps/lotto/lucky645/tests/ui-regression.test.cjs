@@ -15,7 +15,27 @@ const storageScopeSource = fs.readFileSync(path.join(root, 'assets/storage-scope
 const dataSourceSource = fs.readFileSync(path.join(root, 'assets/data-source.js'), 'utf8');
 const drawDomainSource = fs.readFileSync(path.join(root, 'assets/draw-domain.js'), 'utf8');
 const researchHistorySource = fs.readFileSync(path.join(root, 'assets/research-history.js'), 'utf8');
+const vercelConfig = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
 
+
+test('Vercel applies a restrictive CSP and the HTML shell has no inline script handlers', () => {
+  const commonHeaders = vercelConfig.headers.find(group => group.source === '/(.*)')?.headers || [];
+  const policy = commonHeaders.find(header => header.key.toLowerCase() === 'content-security-policy')?.value || '';
+  for (const directive of [
+    "default-src 'self'", "base-uri 'self'", "object-src 'none'",
+    "frame-ancestors 'none'", "form-action 'self'", "script-src 'self'",
+    "script-src-attr 'none'", "style-src 'self' 'unsafe-inline'", "frame-src 'none'"
+  ]) assert.ok(policy.includes(directive), 'missing CSP directive: ' + directive);
+  for (const origin of [
+    'https://www.dhlottery.co.kr', 'https://raw.githubusercontent.com',
+    'https://visionary153.github.io', 'https://cashlogy.kr',
+    'https://absljxjxrrhmswhpthol.supabase.co'
+  ]) assert.ok(policy.includes(origin), 'connect-src must allow ' + origin);
+  assert.doesNotMatch(html, /<[^>]+\\son[a-z][a-z0-9_-]*\\s*=/i,
+    'inline event handlers must not bypass the same-origin script policy');
+  assert.doesNotMatch(html, /<script(?![^>]*\\bsrc=)[^>]*>[\\s\\S]*?<\\/script>/i,
+    'the HTML shell must not contain inline script blocks');
+});
 test('frontend draw normalization preserves official sales and payout without trusting third-party totalSales', () => {
   const context = {};
   vm.runInNewContext(drawDomainSource,context);
