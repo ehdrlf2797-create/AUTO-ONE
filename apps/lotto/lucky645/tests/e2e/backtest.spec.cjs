@@ -11,6 +11,14 @@ for (const baseURL of urls) {
     const csvResponse = await page.request.get(baseURL + '/api/lotto?type=csv');
     const csvBody = await csvResponse.text();
     console.log('CSV proxy diagnostic:', csvResponse.status(), csvResponse.headers()['content-type'], csvBody.slice(0, 700));
+    const csvAudit = await page.evaluate(csv => {
+      const domain = window.Lucky645DataDomain.createDomain();
+      const adapter = window.Lucky645DataSource.createAdapter({ normalizeDraw: domain.normalizeDraw });
+      const parsed = adapter.parseCsv(csv);
+      const audit = domain.auditDraws(parsed);
+      return { count: parsed.length, first: parsed[0]?.round, last: parsed.at(-1)?.round, continuous: audit.isContinuous, invalid: audit.invalidRowCount, missing: audit.missingRoundCount, duplicate: audit.duplicateRounds.length, missingSales: audit.missingSalesRounds.length };
+    }, csvBody);
+    console.log('CSV parse audit:', JSON.stringify(csvAudit));
     await page.locator('#sideNav button[data-page="generator"]').click();
     await page.locator('#quantity').selectOption('1');
     await page.locator('#generateBtn').click();
