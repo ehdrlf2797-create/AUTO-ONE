@@ -19,6 +19,40 @@
       return name + '::' + String(owner);
     }
 
+    function mergeStoredValues(targetValue, localValue, legacyValue) {
+      const values = [targetValue, localValue, legacyValue].filter(value => value !== null);
+      if (!values.length) return { value: null, mergedAll: true };
+      if (values.every(value => value === values[0])) return { value: values[0], mergedAll: true };
+
+      let parsed;
+      try {
+        parsed = values.map(value => JSON.parse(value));
+      } catch (_) {
+        return { value: values[0], mergedAll: false };
+      }
+
+      if (parsed.every(Array.isArray)) {
+        const merged = [];
+        const seenItems = new Set();
+        for (const list of parsed) {
+          for (const item of list) {
+            const identity = JSON.stringify(item);
+            if (seenItems.has(identity)) continue;
+            seenItems.add(identity);
+            merged.push(item);
+          }
+        }
+        return { value: JSON.stringify(merged), mergedAll: true };
+      }
+
+      if (parsed.every(value => value && typeof value === 'object' && !Array.isArray(value))) {
+        // Merge older values first so the active account's existing record wins conflicts.
+        return { value: JSON.stringify(Object.assign({}, ...parsed.reverse())), mergedAll: true };
+      }
+
+      return { value: values[0], mergedAll: false };
+    }
+
     function activate(userId) {
       if (!userId) return false;
       let seen = [];
@@ -26,19 +60,27 @@
         const parsed = JSON.parse(storage.getItem(seenKey) || '[]');
         if (Array.isArray(parsed)) seen = parsed.filter(value => typeof value === 'string');
       } catch (_) {}
-      if (seen.includes(String(userId))) return false;
+      if (seen.includes(String(userId))) return true;
 
-      // Only the first account may adopt legacy anonymous data.
+      // Only the first account may adopt anonymous local and pre-scope data.
       if (seen.length === 0) {
         let migrationSucceeded = true;
         for (const name of scopedKeys) {
           const target = key(name, String(userId));
+          const localKey = key(name, 'local');
           try {
-            if (storage.getItem(target) === null) {
-              const legacy = storage.getItem(name);
-              if (legacy !== null) storage.setItem(target, legacy);
+            const targetValue = storage.getItem(target);
+            const localValue = storage.getItem(localKey);
+            const legacyValue = storage.getItem(name);
+            const merged = mergeStoredValues(targetValue, localValue, legacyValue);
+            if (merged.value !== null && merged.value !== targetValue) {
+              storage.setItem(target, merged.value);
             }
-            storage.removeItem(name);
+            // Never remove a source record unless every source was safely merged.
+            if (merged.mergedAll) {
+              if (localValue !== null) storage.removeItem(localKey);
+              if (legacyValue !== null) storage.removeItem(name);
+            }
           } catch (_) {
             migrationSucceeded = false;
           }
