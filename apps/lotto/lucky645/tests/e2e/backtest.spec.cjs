@@ -19,6 +19,11 @@ for (const baseURL of urls) {
       return { count: parsed.length, first: parsed[0]?.round, last: parsed.at(-1)?.round, continuous: audit.isContinuous, invalid: audit.invalidRowCount, missing: audit.missingRoundCount, duplicate: audit.duplicateRounds.length, missingSales: audit.missingSalesRounds.length };
     }, csvBody);
     console.log('CSV parse audit:', JSON.stringify(csvAudit));
+    const cacheAudit = await page.evaluate(() => {
+      const cached = JSON.parse(localStorage.getItem('lucky645_draws_cache_v1') || '[]');
+      return { count: cached.length, nullSales: cached.filter(draw => draw.totalSales == null).length, nullPayout: cached.filter(draw => draw.totalPrizePayout == null).length, first: cached[0] && { round: cached[0].round, totalSales: cached[0].totalSales, source: cached[0].source }, last: cached.at(-1) && { round: cached.at(-1).round, totalSales: cached.at(-1).totalSales, source: cached.at(-1).source } };
+    });
+    console.log('Persisted draw cache audit:', JSON.stringify(cacheAudit));
     await page.locator('#sideNav button[data-page="generator"]').click();
     await page.locator('#quantity').selectOption('1');
     await page.locator('#generateBtn').click();
