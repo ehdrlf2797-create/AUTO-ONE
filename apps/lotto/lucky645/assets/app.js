@@ -228,20 +228,44 @@ function loadSaved() {
 }
 
 function normalizeSavedCheckRecord(item) {
-  if (!item || typeof item !== 'object') return null;
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
   const round = Number(item.round);
   const numbers = Array.isArray(item.numbers) && item.numbers.length === 6 ? item.numbers.map(Number) : [];
   const matches = Number(item.matches);
   const rank = String(item.rank || '낙첨');
-  if (!Number.isInteger(round) || round < 1 || !Number.isInteger(matches) || matches < 0 || matches > 6 ||
+  const bonusMatch = item.bonusMatch === undefined ? false : item.bonusMatch;
+  const hasWinningNumbers = Array.isArray(item.winningNumbers);
+  const winningNumbers = hasWinningNumbers ? item.winningNumbers.map(Number) : [];
+  const hasBonus = item.bonus !== undefined && item.bonus !== null && item.bonus !== '';
+  const bonus = hasBonus ? Number(item.bonus) : null;
+  const rankForMatches = (count, bonusHit) => count === 6 ? '1등' :
+    count === 5 && bonusHit ? '2등' :
+    count === 5 ? '3등' : count === 4 ? '4등' : count === 3 ? '5등' : '낙첨';
+  if (!Number.isSafeInteger(round) || round < 1 || round > 1000000 ||
+      !Number.isSafeInteger(matches) || matches < 0 || matches > 6 ||
       numbers.length !== 6 || new Set(numbers).size !== 6 || numbers.some(n => !Number.isInteger(n) || n < 1 || n > 45) ||
-      !['1등','2등','3등','4등','5등','낙첨'].includes(rank)) return null;
+      typeof bonusMatch !== 'boolean' ||
+      !['1등','2등','3등','4등','5등','낙첨'].includes(rank) ||
+      rank !== rankForMatches(matches, bonusMatch)) return null;
+  if (hasWinningNumbers) {
+    if (winningNumbers.length !== 6 || new Set(winningNumbers).size !== 6 ||
+        winningNumbers.some(n => !Number.isInteger(n) || n < 1 || n > 45)) return null;
+  }
+  if (hasBonus && (!Number.isInteger(bonus) || bonus < 1 || bonus > 45 ||
+      (hasWinningNumbers && winningNumbers.includes(bonus)))) return null;
+  if (bonusMatch && !hasBonus) return null;
+  if (hasWinningNumbers && hasBonus) {
+    const actualMatches = numbers.filter(number => winningNumbers.includes(number)).length;
+    const actualBonusMatch = numbers.includes(bonus);
+    if (actualMatches !== matches || actualBonusMatch !== bonusMatch ||
+        rank !== rankForMatches(actualMatches, actualBonusMatch)) return null;
+  }
   return {
     id: String(item.id || `${round}-${item.savedId || ''}`).slice(0,120),
     savedId: String(item.savedId || '').slice(0,100),
     numbers: sortNums(numbers), round, date: typeof item.date === 'string' ? item.date.slice(0,20) : '',
-    matches, bonusMatch: Boolean(item.bonusMatch), rank, winningNumbers: Array.isArray(item.winningNumbers) ? item.winningNumbers.slice(0,6).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=45) : [],
-    bonus: Number.isInteger(Number(item.bonus)) ? Number(item.bonus) : null,
+    matches, bonusMatch, rank, winningNumbers,
+    bonus,
     checkedAt: typeof item.checkedAt === 'string' ? item.checkedAt.slice(0,40) : '',
     source: typeof item.source === 'string' ? item.source.slice(0,40) : '확인',
     mode: ['random','balanced','stats','hybrid','custom','coverage'].includes(item.mode) ? item.mode : 'random'
