@@ -8,7 +8,7 @@ test('first account adopts anonymous saved combinations; later accounts remain i
   test.setTimeout(90_000);
   const cloudRows = new Map();
   const requests = [];
-  await page.route(/\\.supabase\\.co\\//, async route => {
+  await page.route(/\.supabase\.co\//, async route => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
@@ -63,7 +63,7 @@ test('first account adopts anonymous saved combinations; later accounts remain i
   await page.locator('#generateBtn').click();
   await expect(page.locator('#results .result-row')).toHaveCount(1);
   const numbersText = await page.locator('#results .result-balls').innerText();
-  const numbers = numbersText.match(/\\d+/g).map(Number);
+  const numbers = numbersText.match(/\d+/g).map(Number);
   expect(numbers).toHaveLength(6);
   await page.locator('#saveAllResultsBtn').click();
 
