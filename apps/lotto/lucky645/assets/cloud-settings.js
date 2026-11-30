@@ -19,17 +19,21 @@
       throw new TypeError('Cloud settings normalizers are required.');
     }
 
-    function normalizeItem(kind, raw) {
+    function normalizeItem(kind, raw, allowLegacyCandidate = false) {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
           typeof raw.id !== 'string' || !raw.id.trim() ||
-          raw.id.length > (kind === 'simulation_profile' ? 100 : 128) ||
-          !Number.isFinite(createdTime(raw))) return null;
+          raw.id.length > (kind === 'simulation_profile' ? 100 : 128)) return null;
+      const rawHasTime = Number.isFinite(createdTime(raw));
+      const legacyCandidate = allowLegacyCandidate && kind === 'research_candidate' &&
+        (raw.createdAt === undefined || raw.createdAt === null || raw.createdAt === '');
+      if (!rawHasTime && !legacyCandidate) return null;
       const normalizer = kind === 'simulation_profile'
         ? options.normalizeSimulationProfile
         : options.normalizeResearchCandidate;
       let item;
       try { item = normalizer(raw); } catch (_) { return null; }
-      if (!item || item.id !== raw.id || !Number.isFinite(createdTime(item))) return null;
+      if (!item || item.id !== raw.id) return null;
+      if (!Number.isFinite(createdTime(item)) && !legacyCandidate) return null;
       return item;
     }
 
@@ -38,7 +42,7 @@
           typeof row.record_key !== 'string' || row.record_key.length > 256 ||
           !row.payload || typeof row.payload !== 'object' || Array.isArray(row.payload) ||
           JSON.stringify(row.payload).length > MAX_SETTING_PAYLOAD_CHARS ||
-          Number(row.payload.version) !== 1) return null;
+          row.payload.version !== 1) return null;
 
       const kind = row.payload.type === 'simulation_profile' ? 'simulation_profile'
         : row.payload.type === 'research_candidate' ? 'research_candidate' : null;
@@ -101,8 +105,8 @@
       const candidates = new Map();
       let rejected = 0;
 
-      function add(kind, raw) {
-        const item = normalizeItem(kind, raw);
+      function add(kind, raw, allowLegacyCandidate = false) {
+        const item = normalizeItem(kind, raw, allowLegacyCandidate);
         if (!item) { rejected++; return; }
         if (isBlockedByTombstone(kind, item, tombstones)) return;
         const collection = kind === 'simulation_profile' ? profiles : candidates;
@@ -115,7 +119,9 @@
         add('simulation_profile', raw);
       }
       for (const raw of Array.isArray(source.researchCandidates) ? source.researchCandidates : []) {
-        add('research_candidate', raw);
+        // Older local candidates may predate createdAt. Preserve them locally,
+        // but never upload them until they have a verifiable timestamp.
+        add('research_candidate', raw, true);
       }
 
       for (const row of Array.isArray(source.remoteRows) ? source.remoteRows : []) {
@@ -134,8 +140,12 @@
       const now = new Date(nowTime).toISOString();
 
       function trim(kind, collection, limit) {
-        const ordered = Array.from(collection.values()).sort((a, b) =>
-          createdTime(b) - createdTime(a) || a.id.localeCompare(b.id));
+        const ordered = Array.from(collection.values()).sort((a, b) => {
+          const aTime = createdTime(a), bTime = createdTime(b);
+          const safeA = Number.isFinite(aTime) ? aTime : -Infinity;
+          const safeB = Number.isFinite(bTime) ? bTime : -Infinity;
+          return safeB - safeA || a.id.localeCompare(b.id);
+        });
         const kept = ordered.slice(0, limit);
         for (const item of ordered.slice(limit)) {
           const key = recordKey(kind, item.id);
