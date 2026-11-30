@@ -22,13 +22,16 @@ function normalizeProfile(item) {
 
 function normalizeCandidate(item) {
   if (!item || typeof item.id !== 'string' || !item.id.trim() || item.id.length > 128 ||
-      typeof item.label !== 'string' || !item.label.trim() || item.label.length > 120 ||
-      !Number.isFinite(Date.parse(item.createdAt || ''))) return null;
+      typeof item.label !== 'string' || !item.label.trim() || item.label.length > 120) return null;
+  const createdAt = item.createdAt === undefined || item.createdAt === null || item.createdAt === ''
+    ? ''
+    : Number.isFinite(Date.parse(item.createdAt)) ? new Date(Date.parse(item.createdAt)).toISOString() : null;
+  if (createdAt === null) return null;
   return { id:item.id, label:item.label, family:String(item.family || '').slice(0,80),
     lookback:Number.isSafeInteger(Number(item.lookback)) ? Number(item.lookback) : null,
     testCount:Number.isSafeInteger(Number(item.testCount)) ? Number(item.testCount) : 0,
     delta:Number(item.delta), zScore:Number(item.zScore),
-    createdAt:new Date(Date.parse(item.createdAt)).toISOString() };
+    createdAt };
 }
 
 function createApi() {
@@ -176,4 +179,39 @@ test('rowIsDeleted compares record creation time with deletion time', () => {
   assert.equal(api.rowIsDeleted(row,tombstones),true);
   const newer=api.buildRows([profile('p','2026-11-22T00:00:00.000Z')],[])[0];
   assert.equal(api.rowIsDeleted(newer,tombstones),false);
+});
+
+
+test('legacy local candidates without createdAt are preserved but never uploaded', () => {
+  const api=createApi();
+  const legacy={...candidate('legacy-candidate','2026-11-20T00:00:00.000Z')};
+  delete legacy.createdAt;
+  const result=api.merge({
+    simulationProfiles:[],
+    researchCandidates:[legacy],
+    remoteRows:[],
+    now:'2026-12-01T00:00:00.000Z'
+  });
+  assert.equal(result.researchCandidates.length,1);
+  assert.equal(result.researchCandidates[0].id,'legacy-candidate');
+  assert.equal(result.researchCandidates[0].createdAt,'');
+  assert.equal(api.buildRows([],result.researchCandidates).length,0);
+});
+
+test('remote candidates without a valid creation timestamp are rejected', () => {
+  const api=createApi();
+  const result=api.merge({
+    simulationProfiles:[],
+    researchCandidates:[],
+    remoteRows:[{
+      category:'settings',
+      record_key:'research_candidate:legacy-candidate',
+      payload:{type:'research_candidate',version:1,item:{
+        id:'legacy-candidate',label:'legacy',createdAt:''
+      }}
+    }],
+    now:'2026-12-01T00:00:00.000Z'
+  });
+  assert.equal(result.researchCandidates.length,0);
+  assert.equal(result.rejected,1);
 });
