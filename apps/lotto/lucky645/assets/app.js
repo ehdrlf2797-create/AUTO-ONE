@@ -130,6 +130,11 @@ let researchReport = loadResearchReport();
 let researchHistory = loadResearchHistory(researchReport);
 let researchCompareRunId = '';
 let researchCandidates = loadResearchCandidates();
+
+const cloudSettings = window.Lucky645CloudSettings.create({
+  normalizeSimulationProfile,
+  normalizeResearchCandidate: item => window.Lucky645ResearchHistory.normalizeCandidates([item])[0] || null
+});
 let researchRunning = false;
 let researchRunGeneration = 0;
 let researchLastRunMessage = '';
@@ -194,11 +199,6 @@ function persistSimulationProfiles(nextProfiles) {
     return false;
   }
 }
-
-const cloudSettings = window.Lucky645CloudSettings.create({
-  normalizeSimulationProfile,
-  normalizeResearchCandidate: item => window.Lucky645ResearchHistory.normalizeCandidates([item])[0] || null
-});
 
 
 function validateSavedBackupLimits(savedRows, historyRows) {
