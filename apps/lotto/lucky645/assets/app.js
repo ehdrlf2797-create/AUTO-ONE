@@ -130,6 +130,11 @@ let researchReport = loadResearchReport();
 let researchHistory = loadResearchHistory(researchReport);
 let researchCompareRunId = '';
 let researchCandidates = loadResearchCandidates();
+
+const cloudSettings = window.Lucky645CloudSettings.create({
+  normalizeSimulationProfile,
+  normalizeResearchCandidate: item => window.Lucky645ResearchHistory.normalizeCandidates([item])[0] || null
+});
 let researchRunning = false;
 let researchRunGeneration = 0;
 let researchLastRunMessage = '';
@@ -175,9 +180,19 @@ function loadSimulationProfiles() {
 }
 
 function persistSimulationProfiles(nextProfiles) {
+  const previous=simulationProfiles.slice();
+  const next=nextProfiles.slice(0,MAX_SIMULATION_HISTORY);
   try {
-    appStorageSet(SIMULATION_HISTORY_KEY,JSON.stringify(nextProfiles.slice(0,MAX_SIMULATION_HISTORY)));
-    simulationProfiles=nextProfiles.slice(0,MAX_SIMULATION_HISTORY);
+    appStorageSet(SIMULATION_HISTORY_KEY,JSON.stringify(next));
+    simulationProfiles=next;
+    if (!(typeof cloudApplying !== 'undefined' && cloudApplying) &&
+        typeof cloudSession !== 'undefined' && cloudSession?.user?.id) {
+      const nextIds=new Set(next.map(item=>item.id));
+      previous.filter(item=>!nextIds.has(item.id)).forEach(item=>{
+        markCloudDeleted('settings','simulation_profile:'+item.id);
+      });
+      if (cloudSession?.access_token) scheduleCloudSync();
+    }
     return true;
   } catch (_) {
     toast('시뮬레이션 결과를 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.');
@@ -982,10 +997,22 @@ function loadResearchCandidates() {
 function persistResearchState() {
   const keys = [RESEARCH_REPORT_KEY, RESEARCH_HISTORY_KEY, RESEARCH_CANDIDATES_KEY];
   const previous = keys.map(key => appStorageGet(key));
+  let previousCandidates=[];
+  try {
+    const parsed=JSON.parse(previous[2]||'[]');
+    if(Array.isArray(parsed)) previousCandidates=parsed;
+  } catch (_) {}
   try {
     if (researchReport) appStorageSet(RESEARCH_REPORT_KEY, JSON.stringify(researchReport));
     appStorageSet(RESEARCH_HISTORY_KEY, JSON.stringify(researchHistory.slice(0, MAX_RESEARCH_HISTORY)));
     appStorageSet(RESEARCH_CANDIDATES_KEY, JSON.stringify(researchCandidates));
+    if (!(typeof cloudApplying !== 'undefined' && cloudApplying) &&
+        typeof cloudSession !== 'undefined' && cloudSession?.user?.id) {
+      const nextIds=new Set(researchCandidates.map(item=>item.id));
+      previousCandidates.filter(item=>item&&typeof item.id==='string'&&!nextIds.has(item.id)).forEach(item=>{
+        markCloudDeleted('settings','research_candidate:'+item.id);
+      });
+    }
     return true;
   } catch (_) {
     keys.forEach((key,index) => { try { if (previous[index] === null) appStorageRemove(key); else appStorageSet(key, previous[index]); } catch (_) {} });
@@ -3057,7 +3084,7 @@ function cloudTombstonesStorageKey() {
 }
 function normalizeCloudTombstone(item) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
-  const allowedCategories = ['saved_combination', 'check_history', 'auto_check_state'];
+  const allowedCategories = ['saved_combination', 'check_history', 'auto_check_state', 'settings'];
   const category = typeof item.category === 'string' ? item.category : '';
   const recordKey = typeof item.record_key === 'string' ? item.record_key.trim() : '';
   const deletedTime = typeof item.deleted_at === 'string' ? Date.parse(item.deleted_at) : NaN;
@@ -3140,7 +3167,7 @@ function persistCloudTombstones(rows) {
   } catch (_) {}
 }
 function markCloudDeleted(category, recordKey, metadata = null) {
-  if (!['saved_combination', 'check_history', 'auto_check_state'].includes(category)) return false;
+  if (!['saved_combination', 'check_history', 'auto_check_state', 'settings'].includes(category)) return false;
   const key = String(recordKey || '').trim();
   if (!key || key.length > 256) return false;
   const rows=loadCloudTombstones();
@@ -3368,6 +3395,7 @@ function buildLocalCloudRows() {
   saved.forEach(item=>rows.push({category:'saved_combination',record_key:String(item.id),payload:item}));
   savedCheckHistory.forEach(item=>rows.push({category:'check_history',record_key:String(item.id||item.round+':'+item.savedId),payload:item}));
   rows.push({category:'auto_check_state',record_key:'default',payload:autoCheckMeta});
+  rows.push(...cloudSettings.buildRows(simulationProfiles,researchCandidates));
   return rows;
 }
 async function fetchAllCloudRows(token) {
@@ -3435,6 +3463,8 @@ async function performCloudSync() {
     winningNumbers:[...(row.winningNumbers||[])]
   }));
   const previousAutoCheckMeta={...autoCheckMeta};
+  const previousSimulationProfiles=simulationProfiles.slice();
+  const previousResearchCandidates=researchCandidates.map(item=>({...item}));
   const tombstoneRows = mergeCloudTombstones(loadCloudTombstones(), remote);
   const tombstoneMap = new Map(tombstoneRows.map(row => [row.category + ':' + row.record_key, row]));
   const deleted=new Set([...tombstoneMap.keys()]);
@@ -3522,6 +3552,16 @@ async function performCloudSync() {
     }
   });
 
+  const mergedSettings=cloudSettings.merge({
+    simulationProfiles,
+    researchCandidates,
+    remoteRows:remote,
+    tombstoneMap,
+    now:new Date().toISOString()
+  });
+  const nextSimulationProfiles=mergedSettings.simulationProfiles;
+  const nextResearchCandidates=mergedSettings.researchCandidates;
+
   const newestKnownRound=Number(draws.at(-1)?.round || latest?.round || 0);
   const remoteRound=Number(remoteState?.lastRound);
   if(remoteState&&Number.isSafeInteger(remoteRound)&&remoteRound>Number(autoCheckMeta.lastRound)&&newestKnownRound>0){
@@ -3535,21 +3575,29 @@ async function performCloudSync() {
   const nextTombstones=[...tombstoneMap.values()].slice(-50000);
   cloudApplying=true;
   try {
+    simulationProfiles=nextSimulationProfiles;
+    researchCandidates=nextResearchCandidates;
     writeStorageTransaction([
       [SAVED_KEY,JSON.stringify(saved)],
       [SAVED_CHECKS_KEY,JSON.stringify(savedCheckHistory)],
       [AUTO_CHECK_KEY,JSON.stringify(autoCheckMeta)],
+      [SIMULATION_HISTORY_KEY,JSON.stringify(simulationProfiles)],
+      [RESEARCH_CANDIDATES_KEY,JSON.stringify(researchCandidates)],
       [cloudTombstonesStorageKey(),JSON.stringify(nextTombstones)]
     ]);
   } catch(error) {
     saved=previousSavedState;
     savedCheckHistory=previousSavedCheckHistoryState;
     autoCheckMeta=previousAutoCheckMeta;
+    simulationProfiles=previousSimulationProfiles;
+    researchCandidates=previousResearchCandidates;
     throw error;
   } finally {
     cloudApplying=false;
   }
   renderSaved();renderSavedReports();updateTopStats();
+  renderSimulationPage();
+  renderResearchLab();
 
   if(dataReady && latestVerification==='official') autoCheckLatestDraw();
   if(savedBacktestResult) runSavedBacktest();
@@ -3560,6 +3608,7 @@ async function performCloudSync() {
   const activeRows=buildLocalCloudRows().filter(row=>{
     if(finalDeleted.has(row.category+':'+row.record_key)) return false;
     if(row.category==='saved_combination'&&isSavedCombinationDeleted(row.payload,finalDeletedSavedNumbers)) return false;
+    if(row.category==='settings'&&cloudSettings.rowIsDeleted(row,tombstoneMap)) return false;
     return true;
   });
   const deletedRows=[...tombstoneMap.values()].map(row=>({
@@ -3577,7 +3626,7 @@ async function performCloudSync() {
   cloudSyncMeta={userId:cloudSession.user.id,lastSuccessAt:new Date().toISOString(),uploaded,downloaded,status:'success',error:''};
   persistCloudSyncMeta();
   createResearchBackup(false);
-  if(message)message.textContent='동기화 완료: 저장 조합 '+saved.length+'개 · 확인 이력 '+savedCheckHistory.length+'건 · 연구 이력 '+researchHistory.length+'건 (업로드 '+uploaded+'건, 서버에서 읽음 '+downloaded+'건).';
+  if(message)message.textContent='동기화 완료: 저장 조합 '+saved.length+'개 · 확인 이력 '+savedCheckHistory.length+'건 · 시뮬레이션 '+simulationProfiles.length+'개 · 연구 후보 '+researchCandidates.length+'개 · 연구 이력 '+researchHistory.length+'건 (업로드 '+uploaded+'건, 서버에서 읽음 '+downloaded+'건).';
 }
 async function syncCloudData() {
   if(!cloudSession?.user?.id) return;
