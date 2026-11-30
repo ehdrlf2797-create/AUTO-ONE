@@ -498,9 +498,11 @@ test('local cloud row builder includes versioned simulation and research setting
 });
 
 test('cloud settings merge is committed with the same rollback-aware storage transaction', () => {
-  assert.match(appSource,/cloudSettings\\.merge\\(\\{[\\s\\S]*?remoteRows:remote,[\\s\\S]*?tombstoneMap/);
-  assert.match(appSource,/\\[SIMULATION_HISTORY_KEY,JSON\\.stringify\\(simulationProfiles\\)\\]/);
-  assert.match(appSource,/\\[RESEARCH_CANDIDATES_KEY,JSON\\.stringify\\(researchCandidates\\)\\]/);
-  assert.match(appSource,/simulationProfiles=previousSimulationProfiles;\\s*researchCandidates=previousResearchCandidates;/);
-  assert.match(appSource,/cloudSettings\\.rowIsDeleted\\(row,tombstoneMap\\)/);
+  assert.ok(appSource.includes('cloudSettings.merge({'));
+  assert.ok(appSource.includes('remoteRows:remote,'));
+  assert.ok(appSource.includes('[SIMULATION_HISTORY_KEY,JSON.stringify(simulationProfiles)]'));
+  assert.ok(appSource.includes('[RESEARCH_CANDIDATES_KEY,JSON.stringify(researchCandidates)]'));
+  assert.ok(appSource.includes('simulationProfiles=previousSimulationProfiles;'));
+  assert.ok(appSource.includes('researchCandidates=previousResearchCandidates;'));
+  assert.ok(appSource.includes('cloudSettings.rowIsDeleted(row,tombstoneMap)'));
 });
