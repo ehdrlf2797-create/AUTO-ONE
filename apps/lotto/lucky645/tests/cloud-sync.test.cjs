@@ -452,11 +452,11 @@ test('research history pagination rejects invalid pages and caps excessive archi
 
 test('settings tombstones are accepted and normalized for profile and candidate records', () => {
   const start=appSource.indexOf('function normalizeCloudTombstone(item) {');
-  const end=appSource.indexOf('\\nfunction normalizeCloudTombstones(',start);
+  const end=appSource.indexOf(String.fromCharCode(10)+'function normalizeCloudTombstones(',start);
   assert.notEqual(start,-1);
   assert.notEqual(end,-1);
   const context={};
-  vm.runInNewContext(appSource.slice(start,end)+'\\nthis.normalizeCloudTombstone=normalizeCloudTombstone;',context);
+  vm.runInNewContext(appSource.slice(start,end)+String.fromCharCode(10)+'this.normalizeCloudTombstone=normalizeCloudTombstone;',context);
   const profile=context.normalizeCloudTombstone({
     category:'settings',record_key:'simulation_profile:profile-1',
     deleted_at:'2026-11-29T00:00:00.000Z'
@@ -475,7 +475,7 @@ test('settings tombstones are accepted and normalized for profile and candidate 
 
 test('local cloud row builder includes versioned simulation and research settings', () => {
   const start=appSource.indexOf('function buildLocalCloudRows() {');
-  const end=appSource.indexOf('\\nasync function fetchAllCloudRows(',start);
+  const end=appSource.indexOf(String.fromCharCode(10)+'async function fetchAllCloudRows(',start);
   assert.notEqual(start,-1);
   assert.notEqual(end,-1);
   const context={
@@ -491,7 +491,7 @@ test('local cloud row builder includes versioned simulation and research setting
       }
     }
   };
-  vm.runInNewContext(appSource.slice(start,end)+'\\nthis.buildLocalCloudRows=buildLocalCloudRows;',context);
+  vm.runInNewContext(appSource.slice(start,end)+String.fromCharCode(10)+'this.buildLocalCloudRows=buildLocalCloudRows;',context);
   const rows=context.buildLocalCloudRows();
   assert.ok(rows.some(row=>row.record_key==='simulation_profile:profile-1'&&row.payload.version===1));
   assert.ok(rows.some(row=>row.record_key==='research_candidate:candidate-1'&&row.payload.version===1));
