@@ -180,7 +180,8 @@ function persistSimulationProfiles(nextProfiles) {
   try {
     appStorageSet(SIMULATION_HISTORY_KEY,JSON.stringify(next));
     simulationProfiles=next;
-    if (!cloudApplying && cloudSession?.user?.id) {
+    if (!(typeof cloudApplying !== 'undefined' && cloudApplying) &&
+        typeof cloudSession !== 'undefined' && cloudSession?.user?.id) {
       const nextIds=new Set(next.map(item=>item.id));
       previous.filter(item=>!nextIds.has(item.id)).forEach(item=>{
         markCloudDeleted('settings','simulation_profile:'+item.id);
@@ -1005,7 +1006,8 @@ function persistResearchState() {
     if (researchReport) appStorageSet(RESEARCH_REPORT_KEY, JSON.stringify(researchReport));
     appStorageSet(RESEARCH_HISTORY_KEY, JSON.stringify(researchHistory.slice(0, MAX_RESEARCH_HISTORY)));
     appStorageSet(RESEARCH_CANDIDATES_KEY, JSON.stringify(researchCandidates));
-    if (!cloudApplying && cloudSession?.user?.id) {
+    if (!(typeof cloudApplying !== 'undefined' && cloudApplying) &&
+        typeof cloudSession !== 'undefined' && cloudSession?.user?.id) {
       const nextIds=new Set(researchCandidates.map(item=>item.id));
       previousCandidates.filter(item=>item&&typeof item.id==='string'&&!nextIds.has(item.id)).forEach(item=>{
         markCloudDeleted('settings','research_candidate:'+item.id);
