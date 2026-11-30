@@ -58,7 +58,7 @@ test('buildRows emits versioned, deterministic settings records', () => {
     [candidate('strategy-a','2026-11-21T00:00:00.000Z')]
   );
   assert.equal(rows.length,2);
-  assert.deepEqual(rows.map(row=>row.category),['settings','settings']);
+  assert.deepEqual(Array.from(rows,row=>row.category),['settings','settings']);
   assert.equal(rows[0].record_key,'simulation_profile:profile-a');
   assert.deepEqual(JSON.parse(JSON.stringify(rows[0].payload)),
     {type:'simulation_profile',version:1,item:normalizeProfile(profile('profile-a','2026-11-20T00:00:00.000Z'))});
@@ -77,8 +77,8 @@ test('different local and remote items merge for the same account', () => {
     ),
     now:'2026-11-23T00:00:00.000Z'
   });
-  assert.deepEqual(result.simulationProfiles.map(item=>item.id),['remote-profile','local-profile']);
-  assert.deepEqual(result.researchCandidates.map(item=>item.id),['remote-candidate','local-candidate']);
+  assert.deepEqual(Array.from(result.simulationProfiles,item=>item.id),['remote-profile','local-profile']);
+  assert.deepEqual(Array.from(result.researchCandidates,item=>item.id),['remote-candidate','local-candidate']);
 });
 
 test('duplicate IDs choose the newest timestamp and preserve local data on a tie', () => {
@@ -110,7 +110,7 @@ test('newer tombstones prevent stale devices from restoring deleted records', ()
     tombstoneMap:tombstones,
     now:'2026-11-23T00:00:00.000Z'
   });
-  assert.deepEqual(result.simulationProfiles,[]);
+  assert.equal(result.simulationProfiles.length,0);
   assert.equal(result.tombstoneMap.has('settings:simulation_profile:old'),true);
 });
 
