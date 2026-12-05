@@ -161,7 +161,7 @@ async function collectReport(options = {}) {
   }
 
   if (!historyAudit) {
-    warnings.push('누적 JSON 접근 또는 파싱 실패: ' + historyResult.error);
+    warnings.push('누적 JSON(all.json) 접근 또는 파싱 실패: ' + historyResult.error);
   } else if (!historyAudit.isContinuous) {
     errors.push(
       '누적 JSON 무결성 오류: 무효 ' + historyAudit.invalidRowCount +
@@ -171,11 +171,11 @@ async function collectReport(options = {}) {
   }
 
   if (!latestMirror) {
-    warnings.push('latest.json 접근 또는 파싱 실패: ' + latestResult.error);
+    warnings.push('최신 JSON(latest.json) 접근 또는 파싱 실패: ' + latestResult.error);
   }
 
   if (!csvAudit) {
-    warnings.push('CSV 접근 또는 파싱 실패: ' + csvResult.error);
+    warnings.push('CSV 자료 접근 또는 파싱 실패: ' + csvResult.error);
   } else {
     if (!csvAudit.isContinuous) {
       errors.push(
