@@ -105,9 +105,9 @@ test('reports each mirror lag separately while retaining the official result', a
 
   const summary = buildSummary(report);
   assert.match(summary, /공식 최신 회차: \*\*4회/);
-  assert.match(summary, /공식 ↔ 누적 JSON: 1회차 지연/);
+  assert.ok(summary.includes('공식 ↔ 누적 JSON: 1회차 지연'));
   assert.match(summary, /공식 ↔ latest\.json: 1회차 지연/);
-  assert.match(summary, /공식 ↔ CSV: 일치/);
+  assert.ok(summary.includes('공식 ↔ CSV: 일치'));
 });
 
 test('keeps reporting when one or more non-official sources are unavailable', async () => {
@@ -130,7 +130,7 @@ test('keeps reporting when one or more non-official sources are unavailable', as
   assert.equal(report.errors.length, 0);
   assert.ok(report.warnings.some(item => item.includes('all.json')));
   assert.ok(report.warnings.some(item => item.includes('latest.json')));
-  assert.match(buildSummary(report), /공식 ↔ CSV: 일치/);
+  assert.ok(buildSummary(report).includes('공식 ↔ CSV: 일치'));
 });
 
 test('does not print guessed numbers or prizes when the official source is unavailable', async () => {
@@ -146,9 +146,9 @@ test('does not print guessed numbers or prizes when the official source is unava
   assert.equal(report.official.available, false);
   assert.ok(report.errors.some(item => item.includes('동행복권 공식 최신 결과')));
   const summary = buildSummary(report);
-  assert.match(summary, /미게시 또는 접근 불가/);
+  assert.ok(summary.includes('미게시 또는 접근 불가'));
   assert.doesNotMatch(summary, /당첨번호: \*\*/);
-  assert.doesNotMatch(summary, /1인당 1등 당첨금:/);
+  assert.equal(summary.includes('1인당 1등 당첨금:'), false);
 });
 
 test('flags a same-round number or bonus mismatch as an error', async () => {
@@ -181,5 +181,5 @@ test('reports missing and duplicate cumulative rounds instead of hiding them', a
   assert.equal(report.history.missingRounds, 1);
   assert.equal(report.history.duplicates, 1);
   assert.ok(report.errors.some(item => item.includes('누락 1회, 중복 회차 1개')));
-  assert.match(buildSummary(report), /누락 1회, 중복 회차 1개, 연속성 오류/);
+  assert.ok(buildSummary(report).includes('누락 1회, 중복 회차 1개, 연속성 오류'));
 });
