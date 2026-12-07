@@ -448,3 +448,61 @@ test('research history pagination rejects invalid pages and caps excessive archi
   vm.runInNewContext(appSource.slice(start, end) + '\nthis.fetchAllResearchRuns=fetchAllResearchRuns;', context);
   await assert.rejects(context.fetchAllResearchRuns('token'), /응답 형식/);
 });
+
+
+test('settings tombstones are accepted and normalized for profile and candidate records', () => {
+  const start=appSource.indexOf('function normalizeCloudTombstone(item) {');
+  const end=appSource.indexOf(String.fromCharCode(10)+'function normalizeCloudTombstones(',start);
+  assert.notEqual(start,-1);
+  assert.notEqual(end,-1);
+  const context={};
+  vm.runInNewContext(appSource.slice(start,end)+String.fromCharCode(10)+'this.normalizeCloudTombstone=normalizeCloudTombstone;',context);
+  const profile=context.normalizeCloudTombstone({
+    category:'settings',record_key:'simulation_profile:profile-1',
+    deleted_at:'2026-11-29T00:00:00.000Z'
+  });
+  const candidate=context.normalizeCloudTombstone({
+    category:'settings',record_key:'research_candidate:strategy-1',
+    deleted_at:'2026-11-29T00:01:00.000Z'
+  });
+  assert.equal(profile.category,'settings');
+  assert.equal(profile.record_key,'simulation_profile:profile-1');
+  assert.equal(candidate.record_key,'research_candidate:strategy-1');
+  assert.equal(context.normalizeCloudTombstone({
+    category:'unknown',record_key:'x',deleted_at:'2026-11-29T00:00:00.000Z'
+  }),null);
+});
+
+test('local cloud row builder includes versioned simulation and research settings', () => {
+  const start=appSource.indexOf('function buildLocalCloudRows() {');
+  const end=appSource.indexOf(String.fromCharCode(10)+'async function fetchAllCloudRows(',start);
+  assert.notEqual(start,-1);
+  assert.notEqual(end,-1);
+  const context={
+    saved:[],savedCheckHistory:[],autoCheckMeta:{lastRound:12},
+    simulationProfiles:[{id:'profile-1'}],
+    researchCandidates:[{id:'candidate-1'}],
+    cloudSettings:{
+      buildRows(profiles,candidates){
+        return [
+          ...profiles.map(item=>({category:'settings',record_key:'simulation_profile:'+item.id,payload:{type:'simulation_profile',version:1,item}})),
+          ...candidates.map(item=>({category:'settings',record_key:'research_candidate:'+item.id,payload:{type:'research_candidate',version:1,item}}))
+        ];
+      }
+    }
+  };
+  vm.runInNewContext(appSource.slice(start,end)+String.fromCharCode(10)+'this.buildLocalCloudRows=buildLocalCloudRows;',context);
+  const rows=context.buildLocalCloudRows();
+  assert.ok(rows.some(row=>row.record_key==='simulation_profile:profile-1'&&row.payload.version===1));
+  assert.ok(rows.some(row=>row.record_key==='research_candidate:candidate-1'&&row.payload.version===1));
+});
+
+test('cloud settings merge is committed with the same rollback-aware storage transaction', () => {
+  assert.ok(appSource.includes('cloudSettings.merge({'));
+  assert.ok(appSource.includes('remoteRows:remote,'));
+  assert.ok(appSource.includes('[SIMULATION_HISTORY_KEY,JSON.stringify(simulationProfiles)]'));
+  assert.ok(appSource.includes('[RESEARCH_CANDIDATES_KEY,JSON.stringify(researchCandidates)]'));
+  assert.ok(appSource.includes('simulationProfiles=previousSimulationProfiles;'));
+  assert.ok(appSource.includes('researchCandidates=previousResearchCandidates;'));
+  assert.ok(appSource.includes('cloudSettings.rowIsDeleted(row,tombstoneMap)'));
+});
