@@ -21,15 +21,26 @@ function rankRows() {
   ];
 }
 
+const OFFICIAL_RANKS = [
+  { rank: 1, prize: 1681434985, winners: 16 },
+  { rank: 2, prize: 20, winners: 1 },
+  { rank: 3, prize: 10, winners: 1 },
+  { rank: 4, prize: 5, winners: 1 },
+  { rank: 5, prize: 1, winners: 1 }
+];
+const OFFICIAL_PAYOUT = 26902959796;
+
 function draw(round, numbers = MIRROR_NUMBERS, bonus = 7) {
+  const isOfficial = round === 4;
+  const ranks = isOfficial ? OFFICIAL_RANKS : rankRows();
   return {
     round,
-    date: '2026-11-28',
+    date: isOfficial ? '2026-12-05' : '2026-11-28',
     numbers,
     bonus,
-    ranks: rankRows(),
-    wholEpsdSumNtslAmt: 1000,
-    rlvtEpsdSumNtslAmt: 185
+    ranks,
+    wholEpsdSumNtslAmt: isOfficial ? 2000 : 1000,
+    rlvtEpsdSumNtslAmt: isOfficial ? OFFICIAL_PAYOUT : 185
   };
 }
 
@@ -41,9 +52,9 @@ function officialPayload() {
         date: '2026-12-05',
         numbers: OFFICIAL_NUMBERS,
         bonus: 18,
-        ranks: [{ rank: 1, prize: 1681434985, winners: 16 }],
+        ranks: OFFICIAL_RANKS,
         wholEpsdSumNtslAmt: 2000,
-        rlvtEpsdSumNtslAmt: 500
+        rlvtEpsdSumNtslAmt: OFFICIAL_PAYOUT
       }]
     }
   };
@@ -59,10 +70,15 @@ function csvFor(draws) {
     'fourthWinamnt', 'fourthPrzwnerCo',
     'fifthWinamnt', 'fifthPrzwnerCo'
   ];
-  const rows = draws.map(item => [
-    item.round, item.date, ...item.numbers, item.bonus, 1000,
-    100, 1, 50, 1, 20, 1, 10, 1, 5, 1
-  ]);
+  const rows = draws.map(item => {
+    const byRank = new Map((item.ranks || rankRows()).map(rank => [rank.rank, rank]));
+    const values = [item.round, item.date, ...item.numbers, item.bonus, item.wholEpsdSumNtslAmt];
+    for (let rank = 1; rank <= 5; rank++) {
+      const row = byRank.get(rank);
+      values.push(row?.prize ?? '', row?.winners ?? '');
+    }
+    return values;
+  });
   return [headers.join(','), ...rows.map(row => row.join(','))].join('\n');
 }
 
@@ -183,3 +199,85 @@ test('reports missing and duplicate cumulative rounds instead of hiding them', a
   assert.ok(report.errors.some(item => item.includes('누락 1회, 중복 회차 1개')));
   assert.ok(buildSummary(report).includes('누락 1회, 중복 회차 1개, 연속성 오류'));
 });
+
+test('cross-checks official sales, total payout, and every CSV rank', async () => {
+  const history = [draw(1), draw(2), draw(3), draw(4, OFFICIAL_NUMBERS, 18)];
+  const latest = draw(4, OFFICIAL_NUMBERS, 18);
+  const report = await collectReport(mockOptions({ history, latest, csv: csvFor(history) }));
+
+  assert.equal(report.amountChecks.officialRankPayout.status, 'match');
+  assert.equal(report.amountChecks.csvSales.status, 'match');
+  assert.equal(report.amountChecks.csvPayout.status, 'match');
+  assert.equal(report.amountChecks.rankBreakdown.status, 'match');
+  assert.equal(report.amountChecks.historyJsonRanks.status, 'match');
+  assert.equal(report.amountChecks.latestJsonRanks.status, 'match');
+  assert.equal(report.amountChecks.historyJsonSales.checked, 0);
+  assert.match(buildSummary(report), /공식 판매액 ↔ CSV 판매액: 일치/);
+  assert.match(buildSummary(report), /공식 총 당첨금 ↔ CSV 산출 당첨금: 일치/);
+});
+
+test('warns when a mirror totalSales field contains the official payout', async () => {
+  const polluted = { ...draw(4, OFFICIAL_NUMBERS, 18), totalSales: OFFICIAL_PAYOUT };
+  const history = [draw(1), draw(2), draw(3), polluted];
+  const report = await collectReport(mockOptions({
+    history,
+    latest: polluted,
+    csv: csvFor(history)
+  }));
+
+  assert.equal(report.amountChecks.latestJsonSales.status, 'mismatch');
+  assert.equal(report.amountChecks.latestJsonSales.matchesPayout, true);
+  assert.equal(report.amountChecks.historyLatestJsonSales.matchesPayout, true);
+  assert.equal(report.amountChecks.historyJsonSales.mismatches, 1);
+  assert.equal(report.errors.length, 0);
+  assert.ok(report.warnings.some(item => item.includes('공식 총 당첨금과 같으므로')));
+});
+
+test('fails on official versus CSV money and rank mismatches', async () => {
+  const wrongLatest = {
+    ...draw(4, OFFICIAL_NUMBERS, 18),
+    wholEpsdSumNtslAmt: 2001,
+    ranks: OFFICIAL_RANKS.map(item => item.rank === 2 ? { ...item, prize: item.prize + 1 } : item)
+  };
+  const history = [draw(1), draw(2), draw(3), wrongLatest];
+  const report = await collectReport(mockOptions({
+    history,
+    latest: draw(4, OFFICIAL_NUMBERS, 18),
+    csv: csvFor(history)
+  }));
+
+  assert.equal(report.amountChecks.csvSales.status, 'mismatch');
+  assert.equal(report.amountChecks.csvPayout.status, 'mismatch');
+  assert.equal(report.amountChecks.rankBreakdown.status, 'mismatch');
+  assert.ok(report.errors.some(item => item.includes('공식 판매액과 CSV 판매액')));
+  assert.ok(report.errors.some(item => item.includes('등수별 당첨금·당첨 게임 수')));
+});
+
+test('records HTTP response metadata in the report and summary', async () => {
+  const history = [draw(1), draw(2), draw(3), draw(4, OFFICIAL_NUMBERS, 18)];
+  const csv = csvFor(history);
+  const options = mockOptions({ history, latest: draw(4, OFFICIAL_NUMBERS, 18), csv });
+  const originalJson = options.fetchJsonImpl;
+  options.fetchJsonImpl = async url => ({
+    payload: await originalJson(url),
+    metadata: {
+      status: 200,
+      contentType: url === URLS.latest ? 'text/html; charset=utf-8' : 'application/json; charset=utf-8',
+      byteLength: 123,
+      finalUrl: url === URLS.latest ? 'https://redirected.example/latest.json' : url
+    }
+  });
+  options.fetchTextImpl = async url => ({
+    payload: csv,
+    metadata: { status: 200, contentType: 'text/csv; charset=utf-8', byteLength: 456, finalUrl: url }
+  });
+
+  const report = await collectReport(options);
+  assert.equal(report.sourceMetadata.officialLatest.status, 200);
+  assert.equal(report.sourceMetadata.csv.contentType, 'text/csv; charset=utf-8');
+  assert.match(buildSummary(report), /HTTP 200/);
+  assert.match(buildSummary(report), /text\/csv; charset=utf-8/);
+  assert.ok(report.warnings.some(item => item.includes('Content-Type')));
+  assert.ok(report.warnings.some(item => item.includes('최종 URL')));
+});
+
