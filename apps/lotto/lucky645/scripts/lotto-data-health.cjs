@@ -17,6 +17,12 @@ const URLS = Object.freeze({
   officialPage: 'https://www.dhlottery.co.kr/lt645/winNumber'
 });
 
+function requestError(message, metadata) {
+  const error = new Error(message);
+  error.metadata = metadata;
+  return error;
+}
+
 async function fetchBody(url, accept, maxChars) {
   const response = await fetch(url, {
     method: 'GET',
@@ -24,34 +30,60 @@ async function fetchBody(url, accept, maxChars) {
     signal: AbortSignal.timeout(20_000),
     redirect: 'follow'
   });
-  if (!response.ok) throw new Error('HTTP ' + response.status);
+  const metadata = {
+    status: response.status,
+    contentType: response.headers.get('content-type') || '',
+    byteLength: null,
+    finalUrl: response.url || url
+  };
+  if (!response.ok) throw requestError('HTTP ' + response.status, metadata);
 
-  const contentType = response.headers.get('content-type') || '';
   const declaredLength = Number(response.headers.get('content-length'));
   if (Number.isFinite(declaredLength) && declaredLength > maxChars) {
-    throw new Error('응답 크기 제한 초과');
+    throw requestError('응답 크기 제한 초과', metadata);
   }
 
   const body = await response.text();
+  metadata.byteLength = new TextEncoder().encode(body).length;
   if (!body || body.length > maxChars ||
-      (contentType.includes('text/html') && accept.includes('application/json')) ||
+      (metadata.contentType.includes('text/html') && accept.includes('application/json')) ||
       (body.trimStart().startsWith('<') && accept.includes('application/json'))) {
-    throw new Error('응답 형식 또는 크기 확인 실패');
+    throw requestError('응답 형식 또는 크기 확인 실패', metadata);
   }
-  return { body, contentType, status: response.status };
+  return { body, metadata };
 }
 
 async function fetchJson(url) {
   const result = await fetchBody(url, 'application/json', 16 * 1024 * 1024);
   try {
-    return JSON.parse(result.body);
+    return { payload: JSON.parse(result.body), metadata: result.metadata };
   } catch (_) {
-    throw new Error('JSON 파싱 실패');
+    throw requestError('JSON 파싱 실패', result.metadata);
   }
 }
 
 async function fetchText(url) {
-  return (await fetchBody(url, 'text/csv,text/plain;q=0.9,*/*;q=0.8', 8 * 1024 * 1024)).body;
+  const result = await fetchBody(url, 'text/csv,text/plain;q=0.9,*/*;q=0.8', 8 * 1024 * 1024);
+  return { payload: result.body, metadata: result.metadata };
+}
+
+function unwrapResponse(response) {
+  if (response && typeof response === 'object' && !Array.isArray(response) &&
+      Object.prototype.hasOwnProperty.call(response, 'payload') &&
+      Object.prototype.hasOwnProperty.call(response, 'metadata')) {
+    return { payload: response.payload, metadata: response.metadata };
+  }
+  return { payload: response, metadata: null };
+}
+
+function mapResponse(response, transform) {
+  const result = unwrapResponse(response);
+  try {
+    return { payload: transform(result.payload), metadata: result.metadata };
+  } catch (error) {
+    if (error && !error.metadata) error.metadata = result.metadata;
+    throw error;
+  }
 }
 
 function sameDraw(left, right) {
@@ -65,10 +97,14 @@ function sameDraw(left, right) {
 function capture(task) {
   return Promise.resolve()
     .then(task)
-    .then(value => ({ available: true, value }))
+    .then(response => {
+      const result = unwrapResponse(response);
+      return { available: true, value: result.payload, metadata: result.metadata };
+    })
     .catch(error => ({
       available: false,
-      error: String(error?.message || error || '알 수 없는 오류').slice(0, 240)
+      error: String(error?.message || error || '알 수 없는 오류').slice(0, 240),
+      metadata: error?.metadata || null
     }));
 }
 
@@ -99,6 +135,185 @@ function compareFeedToOfficial(official, feed) {
   return { status: sameDraw(official, feed) ? 'match' : 'mismatch', lagRounds: 0 };
 }
 
+function parseMoney(value) {
+  if (value == null || value === '') return null;
+  const normalized = typeof value === 'string' ? value.replace(/,/g, '').trim() : value;
+  const number = Number(normalized);
+  return Number.isSafeInteger(number) && number >= 0 ? number : null;
+}
+
+function rankPayoutTotal(draw) {
+  if (!Array.isArray(draw?.ranks)) return null;
+  const ranks = new Map();
+  for (const item of draw.ranks) {
+    const rank = Number(item?.rank);
+    if (!Number.isInteger(rank) || rank < 1 || rank > 5 || ranks.has(rank)) return null;
+    const prize = parseMoney(item?.prize);
+    const winners = parseMoney(item?.winners);
+    if (prize === null || winners === null) return null;
+    ranks.set(rank, { prize, winners });
+  }
+  if ([1, 2, 3, 4, 5].some(rank => !ranks.has(rank))) return null;
+  const total = [1, 2, 3, 4, 5].reduce((sum, rank) => {
+    const item = ranks.get(rank);
+    return sum + item.prize * item.winners;
+  }, 0);
+  return Number.isSafeInteger(total) ? total : null;
+}
+
+function compareMoney(actual, expected) {
+  const left = parseMoney(actual);
+  const right = parseMoney(expected);
+  if (left === null || right === null) {
+    return { status: 'unavailable', actual: left, expected: right, difference: null };
+  }
+  return {
+    status: left === right ? 'match' : 'mismatch',
+    actual: left,
+    expected: right,
+    difference: left - right
+  };
+}
+
+function rawDrawRows(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.draws)) return payload.draws;
+  if (Array.isArray(payload?.results)) return payload.results;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.list)) return payload.data.list;
+  return payload && typeof payload === 'object' ? [payload] : [];
+}
+
+function rawRound(draw) {
+  const value = Number(draw?.round ?? draw?.draw_no ?? draw?.ltEpsd ?? draw?.drwNo);
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+function findRawDraw(payload, round) {
+  return rawDrawRows(payload)
+    .filter(item => rawRound(item) === round)
+    .at(-1) || null;
+}
+
+function compareMirrorSalesToOfficial(payload, feed, official) {
+  if (!payload || !feed || !official || feed.round !== official.round) {
+    return { status: 'unavailable', reported: null, officialSales: official?.totalSales ?? null, matchesPayout: false };
+  }
+  const raw = findRawDraw(payload, feed.round);
+  const reported = parseMoney(raw?.totalSales);
+  if (reported === null) {
+    return { status: 'missing', reported: null, officialSales: official.totalSales ?? null, matchesPayout: false };
+  }
+  return {
+    status: reported === parseMoney(official.totalSales) ? 'match' : 'mismatch',
+    reported,
+    officialSales: parseMoney(official.totalSales),
+    matchesPayout: reported === parseMoney(official.totalPrizePayout)
+  };
+}
+
+function auditHistorySales(payload, csvDraws) {
+  const rows = rawDrawRows(payload);
+  const csvByRound = new Map((Array.isArray(csvDraws) ? csvDraws : []).map(item => [item.round, item]));
+  const result = { checked: 0, matches: 0, mismatches: 0, mismatchesMatchingPayout: 0, missing: 0 };
+  for (const raw of rows) {
+    const round = rawRound(raw);
+    const csv = round === null ? null : csvByRound.get(round);
+    const jsonSales = parseMoney(raw?.totalSales);
+    const csvSales = parseMoney(csv?.totalSales);
+    if (round === null || !csv || jsonSales === null || csvSales === null) {
+      result.missing++;
+      continue;
+    }
+    result.checked++;
+    if (jsonSales === csvSales) {
+      result.matches++;
+    } else {
+      result.mismatches++;
+      if (jsonSales === rankPayoutTotal(raw)) result.mismatchesMatchingPayout++;
+    }
+  }
+  return result;
+}
+
+function compareRankBreakdown(left, right) {
+  if (!left || !right || left.round !== right.round) {
+    return { status: 'unavailable', ranks: [] };
+  }
+  const leftRanks = new Map((left.ranks || []).map(item => [Number(item.rank), item]));
+  const rightRanks = new Map((right.ranks || []).map(item => [Number(item.rank), item]));
+  const ranks = [1, 2, 3, 4, 5].map(rank => {
+    const official = leftRanks.get(rank);
+    const csv = rightRanks.get(rank);
+    const officialPrize = parseMoney(official?.prize);
+    const csvPrize = parseMoney(csv?.prize);
+    const officialWinners = parseMoney(official?.winners);
+    const csvWinners = parseMoney(csv?.winners);
+    if ([officialPrize, csvPrize, officialWinners, csvWinners].some(value => value === null)) {
+      return { rank, status: 'incomplete', officialPrize, csvPrize, officialWinners, csvWinners };
+    }
+    return {
+      rank,
+      status: officialPrize === csvPrize && officialWinners === csvWinners ? 'match' : 'mismatch',
+      officialPrize,
+      csvPrize,
+      officialWinners,
+      csvWinners
+    };
+  });
+  const status = ranks.some(item => item.status === 'mismatch')
+    ? 'mismatch'
+    : ranks.some(item => item.status === 'incomplete') ? 'incomplete' : 'match';
+  return { status, ranks };
+}
+
+function compareDrawMoney(official, feed, comparison, field) {
+  if (!official || !feed || comparison?.status !== 'match') {
+    return { status: 'unavailable', actual: parseMoney(official?.[field]), expected: parseMoney(feed?.[field]), difference: null };
+  }
+  return compareMoney(official[field], feed[field]);
+}
+
+function describeAmountStatus(status) {
+  if (status === 'match') return '일치';
+  if (status === 'mismatch') return '불일치';
+  if (status === 'incomplete') return '자료 불완전';
+  if (status === 'missing') return '자료 누락';
+  return '비교 불가';
+}
+
+function formatSourceMetadata(label, metadata) {
+  if (!metadata) return '- ' + label + ': 응답 메타데이터 없음';
+  const status = metadata.status == null ? 'HTTP 상태 미상' : 'HTTP ' + metadata.status;
+  const contentType = metadata.contentType || 'Content-Type 없음';
+  const byteLength = metadata.byteLength == null ? '크기 미상' : formatNumber(metadata.byteLength) + 'B';
+  const finalUrl = metadata.finalUrl ? ' · 최종 URL ' + metadata.finalUrl : '';
+  return '- ' + label + ': ' + status + ' · ' + contentType + ' · ' + byteLength + finalUrl;
+}
+
+function formatAmountCheck(label, check) {
+  return '- ' + label + ': ' + describeAmountStatus(check?.status) +
+    ' (' + formatMoney(check?.actual) + ' ↔ ' + formatMoney(check?.expected) + ')';
+}
+
+function formatRankBreakdown(check, label = '순위별 당첨금·당첨 게임 수') {
+  const failures = (check?.ranks || [])
+    .filter(item => item.status !== 'match')
+    .map(item => item.rank + '등 ' + describeAmountStatus(item.status));
+  return '- ' + label + ': ' + describeAmountStatus(check?.status) +
+    (failures.length ? ' (' + failures.join(', ') + ')' : '');
+}
+
+function formatHistorySalesCheck(check) {
+  if (!check) return '- all.json 판매액 필드 ↔ CSV: 확인 불가';
+  return '- all.json 판매액 필드 ↔ CSV: ' +
+    formatNumber(check.matches) + '/' + formatNumber(check.checked) + '회 일치, ' +
+    formatNumber(check.mismatches) + '회 불일치' +
+    (check.mismatchesMatchingPayout
+      ? ' (' + formatNumber(check.mismatchesMatchingPayout) + '회는 JSON 지급액 합계와 일치)'
+      : '');
+}
+
 function describeComparison(result) {
   if (!result || result.status === 'unavailable') return '비교 불가(출처 접근 또는 데이터 확인 실패)';
   if (result.status === 'match') return '일치';
@@ -117,43 +332,52 @@ async function collectReport(options = {}) {
     timeStyle: 'medium'
   }).format(checkedAt);
 
-  // Each provider is queried independently. One failed mirror must not hide
-  // a valid official result or the successful responses from other providers.
+  // Query each provider independently and retain response metadata for the report.
   const [officialResult, historyResult, latestResult, csvResult] = await Promise.all([
-    capture(async () => {
-      const payload = await loadJson(URLS.officialLatest);
+    capture(async () => mapResponse(await loadJson(URLS.officialLatest), payload => {
       const draw = extractOfficialLatest(payload);
       if (!draw) throw new Error('공식 최신 회차 응답을 해석하지 못했습니다.');
-      return draw;
-    }),
-    capture(async () => {
-      const payload = await loadJson(URLS.history);
-      return domain.auditHistory(payload);
-    }),
-    capture(async () => {
-      const payload = await loadJson(URLS.latest);
+      return { draw, rawPayload: payload };
+    })),
+    capture(async () => mapResponse(await loadJson(URLS.history), payload => ({
+      audit: domain.auditHistory(payload),
+      rawPayload: payload
+    }))),
+    capture(async () => mapResponse(await loadJson(URLS.latest), payload => {
       const draw = domain.normalizeDraw(payload) || domain.extractDraws(payload).at(-1) || null;
       if (!draw) throw new Error('latest.json에서 유효한 회차를 찾지 못했습니다.');
-      return draw;
-    }),
-    capture(async () => {
-      const csvText = await loadText(URLS.csv);
+      return { draw, rawPayload: payload };
+    })),
+    capture(async () => mapResponse(await loadText(URLS.csv), csvText => {
       const rawRows = Math.max(0,
         String(csvText).replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim()).length - 1
       );
       const parsed = source.parseCsv(csvText);
-      return domain.auditDraws(parsed, Math.max(0, rawRows - parsed.length), rawRows);
-    })
+      return {
+        audit: domain.auditDraws(parsed, Math.max(0, rawRows - parsed.length), rawRows),
+        rawRows
+      };
+    }))
   ]);
 
   const warnings = [];
   const errors = [];
-  const official = officialResult.available ? officialResult.value : null;
-  const historyAudit = historyResult.available ? historyResult.value : null;
-  const latestMirror = latestResult.available ? latestResult.value : null;
-  const csvAudit = csvResult.available ? csvResult.value : null;
+  const officialValue = officialResult.available ? officialResult.value : null;
+  const historyValue = historyResult.available ? historyResult.value : null;
+  const latestValue = latestResult.available ? latestResult.value : null;
+  const csvValue = csvResult.available ? csvResult.value : null;
+  const official = officialValue?.draw || null;
+  const historyAudit = historyValue?.audit || null;
+  const latestMirror = latestValue?.draw || null;
+  const csvAudit = csvValue?.audit || null;
   const historyLatest = historyAudit?.draws?.at(-1) || null;
   const csvLatest = csvAudit?.draws?.at(-1) || null;
+  const sourceMetadata = {
+    officialLatest: officialResult.metadata,
+    history: historyResult.metadata,
+    latest: latestResult.metadata,
+    csv: csvResult.metadata
+  };
 
   if (!official) {
     errors.push('동행복권 공식 최신 결과를 확인하지 못했습니다: ' + officialResult.error);
@@ -225,9 +449,99 @@ async function collectReport(options = {}) {
     }
   }
 
+  const amountChecks = {
+    officialRankPayout: compareMoney(rankPayoutTotal(official), official?.totalPrizePayout),
+    csvSales: compareDrawMoney(official, csvLatest, comparisons.csv, 'totalSales'),
+    csvPayout: compareDrawMoney(official, csvLatest, comparisons.csv, 'totalPrizePayout'),
+    rankBreakdown: comparisons.csv.status === 'match'
+      ? compareRankBreakdown(official, csvLatest)
+      : { status: 'unavailable', ranks: [] },
+    historyJsonRanks: comparisons.history.status === 'match'
+      ? compareRankBreakdown(official, historyLatest)
+      : { status: 'unavailable', ranks: [] },
+    latestJsonRanks: comparisons.latest.status === 'match'
+      ? compareRankBreakdown(official, latestMirror)
+      : { status: 'unavailable', ranks: [] },
+    historyJsonSales: auditHistorySales(historyValue?.rawPayload, csvAudit?.draws),
+    historyLatestJsonSales: compareMirrorSalesToOfficial(historyValue?.rawPayload, historyLatest, official),
+    latestJsonSales: compareMirrorSalesToOfficial(latestValue?.rawPayload, latestMirror, official)
+  };
+
+  if (official && amountChecks.officialRankPayout.status === 'mismatch') {
+    errors.push('공식 등수별 당첨금 × 당첨 게임 합계가 공식 총 당첨금과 일치하지 않습니다.');
+  } else if (official && amountChecks.officialRankPayout.status === 'unavailable') {
+    warnings.push('공식 등수별 지급 자료가 불완전해 총 당첨금 합계를 검산하지 못했습니다.');
+  }
+
+  for (const [key, label] of [
+    ['historyJsonRanks', 'all.json 최신 회차'],
+    ['latestJsonRanks', 'latest.json']
+  ]) {
+    const check = amountChecks[key];
+    if (check.status === 'mismatch') {
+      warnings.push(label + '의 등수별 당첨금 또는 당첨 게임 수가 공식 결과와 다릅니다.');
+    } else if (check.status === 'incomplete') {
+      warnings.push(label + '의 등수별 지급 자료가 불완전합니다.');
+    }
+  }
+
+  if (comparisons.csv.status === 'match') {
+    for (const [key, label] of [
+      ['csvSales', '공식 판매액과 CSV 판매액'],
+      ['csvPayout', '공식 총 당첨금과 CSV 산출 당첨금'],
+      ['rankBreakdown', '공식 결과와 CSV의 등수별 당첨금·당첨 게임 수']
+    ]) {
+      const check = amountChecks[key];
+      if (check.status === 'mismatch') {
+        errors.push(label + '이 일치하지 않습니다.');
+      } else if (check.status === 'unavailable' || check.status === 'incomplete') {
+        warnings.push(label + ' 자료가 불완전해 대조하지 못했습니다.');
+      }
+    }
+  }
+
+  for (const [key, label] of [
+    ['historyLatestJsonSales', 'all.json 최신 회차'],
+    ['latestJsonSales', 'latest.json']
+  ]) {
+    const check = amountChecks[key];
+    if (check.status === 'mismatch') {
+      warnings.push(
+        label + '의 totalSales ' + formatMoney(check.reported) +
+        '가 공식 판매액 ' + formatMoney(check.officialSales) + '과 다릅니다.' +
+        (check.matchesPayout ? ' 공식 총 당첨금과 같으므로 판매액 통계에 사용하지 않아야 합니다.' : '')
+      );
+    }
+  }
+  if (amountChecks.historyJsonSales.mismatches) {
+    warnings.push(
+      'all.json의 totalSales가 CSV 판매액과 ' + formatNumber(amountChecks.historyJsonSales.mismatches) +
+      '회 다릅니다. 이 필드는 판매액으로 신뢰하지 마세요.'
+    );
+  }
+
+  const expectedContentTypes = {
+    officialLatest: ['application/json'],
+    history: ['application/json', 'text/plain'],
+    latest: ['application/json', 'text/plain'],
+    csv: ['text/csv']
+  };
+  for (const [key, metadata] of Object.entries(sourceMetadata)) {
+    if (!metadata) continue;
+    if (metadata.status >= 200 && metadata.status < 300) {
+      const observedType = String(metadata.contentType || '').split(';')[0].trim().toLowerCase();
+      if (!expectedContentTypes[key].includes(observedType)) {
+        warnings.push(key + ' 응답 Content-Type이 예상 형식과 다릅니다: ' + (observedType || '없음'));
+      }
+    }
+    if (metadata.finalUrl && metadata.finalUrl !== URLS[key === 'officialLatest' ? 'officialLatest' : key]) {
+      warnings.push(key + ' 최종 URL이 설정된 공급원 주소와 다릅니다.');
+    }
+  }
+
   const officialFirstPrize = official?.ranks?.find(item => item.rank === 1) || null;
 
-  return {
+    return {
     checkedAtKst,
     official: official ? {
       available: true,
@@ -235,6 +549,8 @@ async function collectReport(options = {}) {
       date: official.date,
       numbers: official.numbers,
       bonus: official.bonus,
+      totalSales: official.totalSales,
+      totalPrizePayout: official.totalPrizePayout,
       firstPrize: officialFirstPrize
     } : {
       available: false,
@@ -254,6 +570,8 @@ async function collectReport(options = {}) {
       rounds: csvAudit?.validRowCount ?? 0
     },
     comparisons,
+    amountChecks,
+    sourceMetadata,
     warnings,
     errors
   };
@@ -310,6 +628,31 @@ function buildSummary(report) {
     );
   }
 
+  if (report.amountChecks) {
+    lines.push(
+      '',
+      '### 금액 검증',
+      formatAmountCheck('공식 등수별 지급액 합 ↔ 공식 총 당첨금', report.amountChecks.officialRankPayout),
+      formatAmountCheck('공식 판매액 ↔ CSV 판매액', report.amountChecks.csvSales),
+      formatAmountCheck('공식 총 당첨금 ↔ CSV 산출 당첨금', report.amountChecks.csvPayout),
+      formatRankBreakdown(report.amountChecks.rankBreakdown, '공식 결과 ↔ CSV 등수별 금액·당첨자 수'),
+      formatRankBreakdown(report.amountChecks.historyJsonRanks, '공식 결과 ↔ all.json 등수별 금액·당첨자 수'),
+      formatRankBreakdown(report.amountChecks.latestJsonRanks, '공식 결과 ↔ latest.json 등수별 금액·당첨자 수'),
+      formatHistorySalesCheck(report.amountChecks.historyJsonSales)
+    );
+  }
+
+  if (report.sourceMetadata) {
+    lines.push(
+      '',
+      '### 공급원 응답',
+      formatSourceMetadata('공식 API', report.sourceMetadata.officialLatest),
+      formatSourceMetadata('누적 JSON', report.sourceMetadata.history),
+      formatSourceMetadata('최신 JSON', report.sourceMetadata.latest),
+      formatSourceMetadata('CSV', report.sourceMetadata.csv)
+    );
+  }
+
   if (report.warnings.length) {
     lines.push('', '### 경고', ...report.warnings.map(item => '- ' + item));
   }
@@ -356,6 +699,12 @@ module.exports = {
   URLS,
   sameDraw,
   compareFeedToOfficial,
+  parseMoney,
+  rankPayoutTotal,
+  compareMoney,
+  compareMirrorSalesToOfficial,
+  auditHistorySales,
+  compareRankBreakdown,
   collectReport,
   buildSummary
 };
