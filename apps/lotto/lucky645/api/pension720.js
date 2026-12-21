@@ -141,6 +141,15 @@ async function handler(req, res) {
   const roundValue = req.query?.round ?? requestUrl.searchParams.get('round');
 
   try {
+    if (!['latest', 'all', 'round', 'status'].includes(type)) {
+      return sendJson(res, 400, {
+        error: 'unsupported_type',
+        supported: ['latest', 'all', 'round', 'status']
+      });
+    }
+    if (type === 'round' && !asRound(roundValue)) {
+      return sendJson(res, 400, { error: 'invalid_round' });
+    }
     if (type === 'status') {
       return sendJson(res, 200, {
         source: 'Donghaeng Lottery official pension 720+ results',
