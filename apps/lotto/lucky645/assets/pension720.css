@@ -1,0 +1,91 @@
+:root{color-scheme:dark;--bg:#0b111b;--panel:#131e2b;--panel2:#1a2938;--line:rgba(151,169,190,.18);--text:#f3f7fc;--muted:#a1afc0;--lime:#c8f078;--green:#73dfad;--yellow:#f4ce70}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(780px 520px at 92% -12%,rgba(123,188,255,.11),transparent 62%),var(--bg);color:var(--text);font-family:Inter,Pretendard,"Noto Sans KR",system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.55}
+a{color:inherit;text-decoration:none}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+.pension-app{max-width:1440px;margin:0 auto;padding:24px clamp(16px,4vw,56px) 56px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}
+.brand{display:flex;align-items:center;gap:11px}
+.brand-mark{width:38px;height:38px;border-radius:14px;background:linear-gradient(145deg,#d5f994,#a7dc50);color:#17210d;display:grid;place-items:center;font-weight:950}
+.brand strong,.brand small{display:block}
+.brand strong{letter-spacing:.06em;font-size:15px}
+.brand small{font-size:9px;color:#8192a7;letter-spacing:.13em;margin-top:2px}
+.top-actions{display:flex;align-items:center;gap:9px}
+.status,.source-tag{padding:7px 10px;border:1px solid var(--line);border-radius:999px;background:#131b25;color:#bdcad8;font-size:10px;font-weight:750}
+.status[data-state="ok"]{color:var(--green)}
+.status[data-state="error"]{color:#ff9a92}
+.icon-button{height:35px;width:35px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font-size:19px}
+.back-link{font-size:11px;color:var(--lime);font-weight:750;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.hero{display:grid;grid-template-columns:1fr .9fr;gap:16px;margin-bottom:16px}
+.hero-copy,.panel{background:var(--panel);border:1px solid var(--line);border-radius:20px}
+.hero-copy{padding:clamp(22px,4vw,34px);background:linear-gradient(135deg,#1d2b38,#131e2b 64%,#1b2935)}
+.eyebrow{font-size:10px;color:var(--lime);font-weight:850;letter-spacing:.16em}
+h1{font-size:clamp(30px,4vw,46px);line-height:1.14;letter-spacing:-.045em;margin:11px 0}
+.hero-copy p{max-width:520px;color:var(--muted);font-size:13px;margin:0 0 18px}
+.hero-copy>a{color:var(--lime);font-size:11px;font-weight:750}
+.panel{padding:21px;min-width:0}
+.latest{display:flex;flex-direction:column;justify-content:space-between}
+.card-heading,.section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.card-heading{font-size:11px;color:var(--muted);font-weight:750}
+.badge{padding:6px 9px;border-radius:999px;background:#253443;color:#d4e1ed;font-size:10px;font-weight:800}
+.winning-number{display:flex;align-items:center;gap:12px;margin:24px 0 14px}
+.group-number{color:#17210d;background:var(--lime);border-radius:12px;padding:11px 13px;font-weight:900;font-size:16px;white-space:nowrap}
+.winning-number>strong{font-size:clamp(29px,4vw,44px);letter-spacing:.12em;font-variant-numeric:tabular-nums}
+.draw-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.draw-meta strong{color:#dce6f1;letter-spacing:.08em}
+.latest-foot{border-top:1px solid var(--line);margin-top:17px;padding-top:12px;color:#8495a9;font-size:10px}
+.section-heading{align-items:flex-start;margin-bottom:16px}
+.section-heading h2{font-size:15px;letter-spacing:-.02em;margin:0}
+.section-heading p{font-size:10px;line-height:1.55;color:var(--muted);margin:5px 0 0}
+.prize-panel{margin-bottom:16px}
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse}
+.prize-table{min-width:540px}
+th,td{text-align:left;padding:10px 11px;border-bottom:1px solid var(--line);font-size:11px;white-space:nowrap}
+th{color:#91a1b3;font-weight:750}
+td{color:#dce4ed}
+.prize-table td:first-child{color:var(--lime);font-weight:850}
+.content-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.checker-form{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.checker-form label,.generator-controls label{display:grid;gap:6px;color:#adbac9;font-size:10px;font-weight:750}
+.checker-form input,.checker-form select,.generator-controls select{width:100%;min-width:0;border:1px solid var(--line);background:#101720;color:var(--text);border-radius:10px;padding:10px 11px}
+.checker-form .primary{align-self:end}
+.primary,.secondary{border-radius:10px;padding:10px 13px;font-size:11px;font-weight:850}
+.primary{border:0;background:var(--lime);color:#15200b}
+.primary:hover{background:#d7fa9b}
+.secondary{border:1px solid var(--line);background:#1a2531;color:#e4edf6}
+.secondary:hover{border-color:#8295aa}
+.result-box{min-height:51px;display:flex;align-items:center;margin-top:12px;padding:11px 13px;border:1px solid var(--line);border-radius:11px;background:#101720;color:var(--muted);font-size:11px}
+.result-box.won{border-color:rgba(115,223,173,.5);color:var(--green)}
+.result-box.lost{color:var(--muted)}
+.result-box strong{margin-right:8px;color:inherit;font-size:13px}
+.save-manual{margin-top:9px}
+.generator-controls{display:grid;grid-template-columns:minmax(100px,.5fr) 1fr;gap:8px;align-items:end}
+.generator-controls label{grid-column:1}
+.generator-controls select{grid-column:1;grid-row:2}
+.generator-controls button{grid-column:2;grid-row:1 / span 2;height:38px}
+.ticket-list{display:grid;gap:7px;margin:13px 0}
+.ticket-list.empty,.saved-list.empty,.history-list.empty{display:block;padding:20px;text-align:center;border:1px dashed #344456;border-radius:12px;color:var(--muted);font-size:11px}
+.ticket-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:#101720;border:1px solid var(--line);border-radius:10px}
+.ticket-label{color:var(--lime);font-size:11px;font-weight:900}
+.ticket-digits{font-size:17px;letter-spacing:.1em;font-weight:850;font-variant-numeric:tabular-nums}
+.ticket-result{color:var(--muted);font-size:10px;text-align:right}
+.fine-print{font-size:9px;color:#7f90a4;line-height:1.6;margin:12px 0 0}
+.saved-panel,.history-panel{margin-bottom:16px}
+.saved-list{display:grid;gap:7px}
+.saved-row{display:grid;grid-template-columns:60px 1fr minmax(92px,auto) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#101720}
+.saved-row .ticket-result{font-size:10px}
+.delete-ticket{border:1px solid var(--line);background:transparent;border-radius:8px;color:#adbac9;font-size:10px;padding:6px 8px}
+.history-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.history-row{display:grid;grid-template-columns:55px 1fr auto auto;align-items:center;gap:9px;padding:10px;background:#101720;border:1px solid var(--line);border-radius:10px}
+.history-round{font-size:10px;color:var(--lime);font-weight:850}
+.history-number{font-size:13px;letter-spacing:.05em;font-weight:850;font-variant-numeric:tabular-nums}
+.history-date{font-size:9px;color:var(--muted);text-align:right}
+.history-select{border:1px solid var(--line);background:#101720;color:var(--text);border-radius:8px;padding:6px 8px;font-size:10px}
+.footer-note{border-top:1px solid var(--line);padding-top:14px;color:#7e8da0;font-size:10px;line-height:1.7}
+.footer-note p{margin:5px 0}
+.footer-note a{color:#b9d986}
+@media(max-width:860px){.hero{grid-template-columns:1fr}.content-grid{grid-template-columns:1fr}.latest{min-height:200px}}
+@media(max-width:600px){.pension-app{padding:15px 12px 34px}.topbar{align-items:flex-start;margin-bottom:17px}.top-actions{gap:5px;justify-content:flex-end;flex-wrap:wrap}.status{font-size:9px;padding:6px 8px}.back-link{font-size:9px;padding:7px 9px}.brand small{display:none}.hero-copy{padding:22px}.panel{padding:16px}.section-heading{gap:7px}.section-heading p{max-width:270px}.checker-form{grid-template-columns:1fr 1fr}.checker-form label:nth-child(3){grid-column:1 / -1}.checker-form .primary{grid-column:1 / -1}.generator-controls{grid-template-columns:105px 1fr}.history-list{grid-template-columns:1fr}.saved-row{grid-template-columns:50px 1fr auto}.saved-row .ticket-result{grid-column:2;grid-row:2;text-align:left}.saved-row .delete-ticket{grid-column:3;grid-row:1 / span 2}.ticket-digits{font-size:15px}.winning-number{gap:8px}.winning-number>strong{letter-spacing:.06em}}
