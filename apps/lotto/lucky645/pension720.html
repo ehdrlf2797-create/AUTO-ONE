@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b111b">
+<meta name="description" content="연금복권720+ 공식 회차 결과를 확인하고 보유 번호의 당첨 등수를 대조합니다.">
+<title>연금복권 720+ | LUCKY 645</title>
+<link rel="stylesheet" href="/assets/pension720.css?v=20261214-pension720-1">
+</head>
+<body>
+<div class="pension-app">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="LUCKY 645 홈으로">
+      <span class="brand-mark">6</span>
+      <span><strong>LUCKY 645</strong><small>LOTTO INSIGHT STUDIO</small></span>
+    </a>
+    <div class="top-actions">
+      <span id="dataStatus" class="status" role="status" aria-live="polite">공식 데이터 확인 중</span>
+      <button id="refreshButton" class="icon-button" type="button" title="당첨 결과 새로고침" aria-label="당첨 결과 새로고침">↻</button>
+      <a class="back-link" href="/">로또 6/45로 돌아가기</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow">PENSION LOTTERY 720+</div>
+        <h1>연금복권 720+<br>결과와 내 번호 확인</h1>
+        <p>동행복권 공식 회차 자료를 불러와 저장한 번호의 당첨 등수를 확인합니다.</p>
+        <a href="https://www.dhlottery.co.kr/pt720/winNumber" target="_blank" rel="noopener noreferrer">동행복권 공식 당첨결과 ↗</a>
+      </div>
+      <article class="latest panel" aria-labelledby="latestHeading">
+        <div class="card-heading"><span id="latestHeading">최신 추첨 결과</span><span class="badge" id="latestRound">확인 중</span></div>
+        <div class="winning-number"><span class="group-number" id="latestGroup">—조</span><strong id="latestNumber">------</strong></div>
+        <div class="draw-meta"><span id="latestDate">공식 결과를 불러오는 중입니다.</span><span>보너스 <strong id="latestBonus">------</strong></span></div>
+        <div class="latest-foot">1등은 조와 6자리 번호가 모두 일치해야 합니다.</div>
+      </article>
+    </section>
+
+    <section class="prize-panel panel" aria-labelledby="prizeHeading">
+      <div class="section-heading">
+        <div><h2 id="prizeHeading">등위별 당첨 조건</h2><p>복권 한 장에 여러 조건이 맞으면 가장 높은 등위 하나만 표시합니다.</p></div>
+        <span class="source-tag">공식 규칙</span>
+      </div>
+      <div class="table-wrap">
+        <table class="prize-table">
+          <thead><tr><th>등위</th><th>당첨 조건</th><th>당첨금</th></tr></thead>
+          <tbody>
+            <tr><td>1등</td><td>조와 6자리 모두 일치</td><td>월 700만원 × 20년</td></tr>
+            <tr><td>2등</td><td>6자리 일치, 조는 다름</td><td>월 100만원 × 10년</td></tr>
+            <tr><td>보너스</td><td>보너스 6자리 일치</td><td>월 100만원 × 10년</td></tr>
+            <tr><td>3등</td><td>1등 번호 끝 5자리 일치</td><td>100만원</td></tr>
+            <tr><td>4등</td><td>1등 번호 끝 4자리 일치</td><td>10만원</td></tr>
+            <tr><td>5등</td><td>1등 번호 끝 3자리 일치</td><td>5만원</td></tr>
+            <tr><td>6등</td><td>1등 번호 끝 2자리 일치</td><td>5천원</td></tr>
+            <tr><td>7등</td><td>1등 번호 끝 1자리 일치</td><td>1천원</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="content-grid">
+      <article class="panel" aria-labelledby="checkerHeading">
+        <div class="section-heading">
+          <div><h2 id="checkerHeading">번호 당첨 확인</h2><p>회차를 고른 뒤 조와 6자리 번호를 입력하세요.</p></div>
+        </div>
+        <form id="checkerForm" class="checker-form">
+          <label>확인 회차<select id="historyRound" required></select></label>
+          <label>조<select id="ticketGroup"><option value="1">1조</option><option value="2">2조</option><option value="3">3조</option><option value="4">4조</option><option value="5">5조</option></select></label>
+          <label>6자리 번호<input id="ticketNumber" type="text" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" placeholder="예: 012345" required></label>
+          <button class="primary" type="submit">당첨 결과 확인</button>
+        </form>
+        <div id="checkResult" class="result-box" aria-live="polite">회차 데이터를 불러오면 당첨 결과가 여기에 표시됩니다.</div>
+        <button id="saveManualTicket" class="secondary save-manual" type="button" disabled>입력 번호를 내 번호에 저장</button>
+      </article>
+
+      <article class="panel" aria-labelledby="generatorHeading">
+        <div class="section-heading">
+          <div><h2 id="generatorHeading">번호 만들기</h2><p>무작위 조합을 만들고 이 브라우저의 내 번호에 저장합니다.</p></div>
+        </div>
+        <div class="generator-controls">
+          <label for="ticketCount">만들 조합 수</label>
+          <select id="ticketCount">
+            <option value="1">1장</option><option value="5">5장</option><option value="10">10장</option><option value="20">20장</option>
+          </select>
+          <button id="generateButton" class="primary" type="button">무작위 번호 생성</button>
+        </div>
+        <div id="generatedTickets" class="ticket-list empty">생성한 조합이 여기에 표시됩니다.</div>
+        <button id="saveGeneratedTickets" class="secondary" type="button" disabled>생성 번호를 내 번호에 저장</button>
+        <p class="fine-print">번호 선택 방식은 추첨 확률을 높이지 않습니다. 통계와 추천은 미래 당첨을 예측하지 않습니다.</p>
+      </article>
+    </section>
+
+    <section class="panel saved-panel" aria-labelledby="savedHeading">
+      <div class="section-heading">
+        <div><h2 id="savedHeading">내 번호 보관함</h2><p>저장한 번호는 현재 브라우저에만 보관됩니다.</p></div>
+        <span id="savedCount" class="source-tag">0개</span>
+      </div>
+      <div id="savedTickets" class="saved-list empty">저장한 번호가 없습니다.</div>
+    </section>
+
+    <section class="panel history-panel" aria-labelledby="historyHeading">
+      <div class="section-heading">
+        <div><h2 id="historyHeading">최근 회차</h2><p>공식 자료에서 가져온 과거 결과입니다.</p></div>
+        <span id="historyCount" class="source-tag">회차 확인 중</span>
+      </div>
+      <div id="historyList" class="history-list empty">당첨 회차를 불러오는 중입니다.</div>
+    </section>
+
+    <footer class="footer-note">
+      <p>결과 자료 출처: <a href="https://www.dhlottery.co.kr/pt720/winNumber" target="_blank" rel="noopener noreferrer">동행복권 연금복권720+ 당첨결과</a>. 이 페이지는 복권 구매·결제를 제공하지 않는 독립 정보 도구이며 동행복권과 제휴 관계가 없습니다.</p>
+      <p>복권은 소액으로 건전하게 즐기세요. 만 19세 미만은 복권을 구매할 수 없습니다.</p>
+    </footer>
+  </main>
+</div>
+<script defer src="/assets/pension720-domain.js?v=20261214-pension720-domain-1"></script>
+<script defer src="/assets/pension720.js?v=20261214-pension720-ui-1"></script>
+</body>
+</html>
