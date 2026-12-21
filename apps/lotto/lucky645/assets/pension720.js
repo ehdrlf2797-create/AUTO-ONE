@@ -144,7 +144,9 @@
     }
     saveTickets();
     renderSaved();
-    setStatus(added ? `${added}개 번호를 저장했습니다.` : '이미 보관 중인 번호입니다.', added ? 'ok' : '');
+    $('savedCount').textContent = added
+      ? `${state.tickets.length}개 · ${added}개 추가됨`
+      : `${state.tickets.length}개 · 이미 저장됨`;
   }
 
   async function loadDraws() {
