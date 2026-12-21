@@ -11,9 +11,15 @@ test('checks first and second prize with the group distinction', () => {
   assert.equal(domain.evaluateTicket({ group: 1, number: '123456' }, draw).title, '2등');
 });
 
-test('checks the bonus before lower trailing digit ranks', () => {
+test('checks the bonus before a lower trailing digit rank', () => {
   assert.equal(domain.evaluateTicket({ group: 1, number: '654321' }, draw).title, '보너스');
-  assert.equal(domain.evaluateTicket({ group: 1, number: '993456' }, draw).title, '3등');
+  assert.equal(
+    domain.evaluateTicket(
+      { group: 1, number: '003456' },
+      { ...draw, bonus: '003456' }
+    ).title,
+    '보너스'
+  );
 });
 
 test('checks each trailing digit rank from third through seventh', () => {
