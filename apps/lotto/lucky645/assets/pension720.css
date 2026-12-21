@@ -79,7 +79,7 @@ td{color:#dce4ed}
 .saved-row .ticket-result{font-size:10px}
 .delete-ticket{border:1px solid var(--line);background:transparent;border-radius:8px;color:#adbac9;font-size:10px;padding:6px 8px}
 .history-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.history-row{display:grid;grid-template-columns:55px 1fr auto;align-items:center;gap:9px;padding:10px;background:#101720;border:1px solid var(--line);border-radius:10px}
+.history-row{display:grid;grid-template-columns:55px 1fr auto auto;align-items:center;gap:9px;padding:10px;background:#101720;border:1px solid var(--line);border-radius:10px}
 .history-round{font-size:10px;color:var(--lime);font-weight:850}
 .history-number{font-size:13px;letter-spacing:.05em;font-weight:850;font-variant-numeric:tabular-nums}
 .history-date{font-size:9px;color:var(--muted);text-align:right}
