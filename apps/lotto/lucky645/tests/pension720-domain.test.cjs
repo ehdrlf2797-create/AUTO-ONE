@@ -16,12 +16,18 @@ test('checks the bonus before lower trailing digit ranks', () => {
   assert.equal(domain.evaluateTicket({ group: 1, number: '993456' }, draw).title, '3등');
 });
 
-test('checks trailing digits from third through seventh prize', () => {
-  assert.equal(domain.evaluateTicket({ group: 1, number: '993456' }, draw).rank, 3);
-  assert.equal(domain.evaluateTicket({ group: 1, number: '993456' }, draw).rank, 3);
-  assert.equal(domain.evaluateTicket({ group: 1, number: '993456' }, draw).prize, '100만원');
+test('checks each trailing digit rank from third through seventh', () => {
+  const cases = [
+    ['023456', 3],
+    ['003456', 4],
+    ['000456', 5],
+    ['000056', 6],
+    ['000006', 7]
+  ];
+  for (const [number, rank] of cases) {
+    assert.equal(domain.evaluateTicket({ group: 1, number }, draw).rank, rank);
+  }
   assert.equal(domain.evaluateTicket({ group: 1, number: '993455' }, draw).title, '낙첨');
-  assert.equal(domain.evaluateTicket({ group: 1, number: '000006' }, { ...draw, number: '555556' }).rank, 7);
 });
 
 test('preserves leading zeroes and rejects invalid ticket input', () => {
