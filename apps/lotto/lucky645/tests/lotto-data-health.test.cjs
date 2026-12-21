@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const {
   URLS,
   collectReport,
-  buildSummary
+  buildSummary,
+  parseMoney
 } = require('../scripts/lotto-data-health.cjs');
 
 const MIRROR_NUMBERS = [1, 2, 3, 4, 5, 6];
@@ -281,3 +282,43 @@ test('records HTTP response metadata in the report and summary', async () => {
   assert.ok(report.warnings.some(item => item.includes('최종 URL')));
 });
 
+test('accepts only safe integer amounts and standard grouped numeric strings', () => {
+  assert.equal(parseMoney(0), 0);
+  assert.equal(parseMoney(1234), 1234);
+  assert.equal(parseMoney('1,234'), 1234);
+  assert.equal(parseMoney(' 1,234 '), 1234);
+
+  const invalidValues = [
+    null,
+    undefined,
+    '',
+    '   ',
+    true,
+    false,
+    [],
+    {},
+    '1e3',
+    '1,00',
+    '1.0',
+    '-1',
+    NaN,
+    Infinity,
+    Number.MAX_SAFE_INTEGER + 1
+  ];
+  for (const value of invalidValues) {
+    assert.equal(parseMoney(value), null, 'reject invalid amount: ' + String(value));
+  }
+});
+
+test('reports missing historical sales comparisons instead of hiding them', async () => {
+  const history = [draw(1), draw(2), draw(3), draw(4, OFFICIAL_NUMBERS, 18)];
+  const report = await collectReport(mockOptions({
+    history,
+    latest: draw(4, OFFICIAL_NUMBERS, 18),
+    csv: csvFor(history)
+  }));
+
+  assert.equal(report.amountChecks.historyJsonSales.missing, 4);
+  assert.ok(report.warnings.some(item => item.includes('all.json과 CSV 판매액을 4회 비교하지 못했습니다.')));
+  assert.match(buildSummary(report), /4회 비교 자료 누락/);
+});

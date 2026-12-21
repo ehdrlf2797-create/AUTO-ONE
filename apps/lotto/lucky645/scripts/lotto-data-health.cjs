@@ -136,9 +136,15 @@ function compareFeedToOfficial(official, feed) {
 }
 
 function parseMoney(value) {
-  if (value == null || value === '') return null;
-  const normalized = typeof value === 'string' ? value.replace(/,/g, '').trim() : value;
-  const number = Number(normalized);
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+
+  const normalized = value.trim();
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(normalized)) return null;
+
+  const number = Number(normalized.replace(/,/g, ''));
   return Number.isSafeInteger(number) && number >= 0 ? number : null;
 }
 
@@ -308,7 +314,8 @@ function formatHistorySalesCheck(check) {
   if (!check) return '- all.json 판매액 필드 ↔ CSV: 확인 불가';
   return '- all.json 판매액 필드 ↔ CSV: ' +
     formatNumber(check.matches) + '/' + formatNumber(check.checked) + '회 일치, ' +
-    formatNumber(check.mismatches) + '회 불일치' +
+    formatNumber(check.mismatches) + '회 불일치, ' +
+    formatNumber(check.missing) + '회 비교 자료 누락' +
     (check.mismatchesMatchingPayout
       ? ' (' + formatNumber(check.mismatchesMatchingPayout) + '회는 JSON 지급액 합계와 일치)'
       : '');
@@ -517,6 +524,12 @@ async function collectReport(options = {}) {
     warnings.push(
       'all.json의 totalSales가 CSV 판매액과 ' + formatNumber(amountChecks.historyJsonSales.mismatches) +
       '회 다릅니다. 이 필드는 판매액으로 신뢰하지 마세요.'
+    );
+  }
+  if (historyAudit && csvAudit && amountChecks.historyJsonSales.missing) {
+    warnings.push(
+      'all.json과 CSV 판매액을 ' + formatNumber(amountChecks.historyJsonSales.missing) +
+      '회 비교하지 못했습니다. 회차 범위 또는 판매액 필드 누락을 확인하세요.'
     );
   }
 
