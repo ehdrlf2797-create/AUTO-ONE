@@ -302,7 +302,7 @@ test('serves the last known-good CSV snapshot with an explicit stale marker on u
     'round,date,n1,n2,n3,n4,n5,n6,bonus',
     '1,2002-12-07,10,23,29,33,37,40,16',
     ''
-  ].join('\\n');
+  ].join('\n');
 
   cache.csvText = cachedCsv;
   cache.csvFetchedAt = Date.now() - (7 * 60 * 60 * 1000);
