@@ -320,8 +320,8 @@ test('static assets use explicit cache versions and load shared modules before a
   assert.ok(html.includes('<link rel="stylesheet" href="/assets/app.css?v=20261123-sales-payout-ui-1" />'));
   assert.ok(html.includes('<script defer src="/assets/storage-scope.js?v=20261124-storage-scope-1"></script>'));
   assert.ok(html.includes('<script defer src="/assets/export-utils.js?v=20261124-export-utils-1"></script>'));
-  assert.ok(html.includes('<script defer src="/assets/data-source.js?v=20261125-data-source-1"></script>'));
-  assert.ok(html.includes('<script defer src="/assets/app.js?v=20261129-saved-check-validation-1"></script>'));
+  assert.ok(html.includes('<script defer src="/assets/data-source.js?v=20261228-stale-cache-2"></script>'));
+  assert.ok(html.includes('<script defer src="/assets/app.js?v=20261228-stale-cache-warning-2"></script>'));
   for (const modulePath of ['/assets/storage-scope.js','/assets/export-utils.js','/assets/data-source.js']) {
     assert.ok(html.indexOf(modulePath) < html.indexOf('/assets/app.js'),
       modulePath+' must load before the app entry point');
