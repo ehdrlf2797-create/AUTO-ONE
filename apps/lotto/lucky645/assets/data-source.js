@@ -28,6 +28,8 @@
     const maxTextChars = Number.isSafeInteger(options.maxTextChars) && options.maxTextChars > 0
       ? options.maxTextChars : LIMITS.maxTextChars;
 
+    let lastTextResponseMeta = null;
+
     function readLimitedText(response, maxChars, label) {
       const contentLength = response.headers?.get?.('content-length');
       const declaredLength = contentLength == null || String(contentLength).trim() === ''
@@ -85,6 +87,7 @@
     }
 
     async function getText(url, timeout = 12000) {
+      lastTextResponseMeta = null;
       const {controller,timer} = startRequest(timeout);
       try {
         const response = await fetchImpl(url, {
@@ -94,10 +97,22 @@
           signal: controller.signal
         });
         if (!response.ok) throw new Error('HTTP ' + response.status);
-        return await readLimitedText(response,maxTextChars,'텍스트');
+        const text = await readLimitedText(response,maxTextChars,'텍스트');
+        lastTextResponseMeta = Object.freeze({
+          url: String(url),
+          status: response.status,
+          contentType: response.headers?.get?.('content-type') || '',
+          cache: response.headers?.get?.('x-lotto-cache') || null,
+          stale: response.headers?.get?.('x-lotto-stale') === 'true'
+        });
+        return text;
       } finally {
         clearTimer(timer);
       }
+    }
+
+    function getLastTextResponseMeta() {
+      return lastTextResponseMeta;
     }
 
     function parseCsvLine(line) {
@@ -137,7 +152,7 @@
       return rows.sort((a,b)=>a.round-b.round);
     }
 
-    return Object.freeze({getJson,getText,isUnavailableLocalProxy,parseCsv,parseCsvLine});
+    return Object.freeze({getJson,getText,getLastTextResponseMeta,isUnavailableLocalProxy,parseCsv,parseCsvLine});
   }
 
   root.Lucky645DataSource = Object.freeze({ENDPOINTS,LIMITS,createAdapter});
