@@ -66,8 +66,12 @@ jobs:
       - name: Check API syntax
         run: node --check apps/lotto/lucky645/api/lotto.js
 
-      - name: Check frontend syntax
-        run: node --check apps/lotto/lucky645/assets/app.js
+      - name: Check frontend module syntax
+        shell: bash
+        run: |
+          for file in apps/lotto/lucky645/assets/*.js; do
+            node --check "$file"
+          done
 
       - name: Run LUCKY 645 tests
         run: node --test apps/lotto/lucky645/tests/*.test.cjs
