@@ -218,11 +218,11 @@ test('data-source adapter enforces fetch options, timeout cleanup and response v
 
 test('refresh warns when CSV enrichment uses a stale server proxy snapshot', () => {
   const start = app.indexOf('async function refreshData(showToast = true)');
-  const end = app.indexOf('\\nfunction updateTopStats()', start);
+  const end = app.indexOf('\nfunction updateTopStats()', start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const refresh = app.slice(start, end);
-  assert.match(refresh, /getLastTextResponseMeta\\(\\)/);
+  assert.match(refresh, /getLastTextResponseMeta\(\)/);
   assert.match(refresh, /오래된 프록시 캐시를 사용했습니다/);
 });
 
