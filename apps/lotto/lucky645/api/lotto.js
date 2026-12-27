@@ -149,10 +149,42 @@ function extractOfficialLatest(payload) {
   return normalizeDraw(payload?.data ?? payload);
 }
 
+function extractHistoryRows(payload) {
+  if (Array.isArray(payload)) return payload;
+  const candidates = [
+    payload?.draws,
+    payload?.results,
+    payload?.data?.list,
+    payload?.data?.result?.pstLtEpstInfo?.lt645,
+    payload?.list,
+    payload?.data
+  ];
+  return candidates.find(Array.isArray) || [];
+}
+
 function extractHistory(payload) {
-  const rows = Array.isArray(payload) ? payload : payload?.results ?? payload?.data ?? [];
-  if (!Array.isArray(rows)) return [];
-  return rows.map(normalizeDraw).filter(Boolean).sort((a, b) => a.round - b.round);
+  return extractHistoryRows(payload)
+    .map(normalizeDraw)
+    .filter(Boolean)
+    .sort((a, b) => a.round - b.round);
+}
+
+function validateHistory(payload, minimumRounds = HISTORY_MINIMUM_ROUNDS) {
+  const rows = extractHistoryRows(payload);
+  if (!rows.length) throw new Error('history_schema_invalid');
+
+  const normalized = rows.map(normalizeDraw);
+  const invalidRows = normalized.filter(draw => !draw).length;
+  if (invalidRows) throw new Error('history_invalid_rows_' + invalidRows);
+
+  const draws = normalized.sort((a, b) => a.round - b.round);
+  const minimum = Number.isSafeInteger(minimumRounds) && minimumRounds > 0
+    ? minimumRounds
+    : HISTORY_MINIMUM_ROUNDS;
+  if (draws.length < minimum || !isContinuousHistory(draws)) {
+    throw new Error('history_integrity_check_failed');
+  }
+  return draws;
 }
 
 function isContinuousHistory(draws) {
@@ -194,35 +226,50 @@ async function fetchJson(url) {
 }
 
 async function getCsvHistory() {
-  if (CACHE.csvText && Date.now() - CACHE.csvFetchedAt < CSV_TTL_MS) {
-    return { text: CACHE.csvText, cached: true };
+  const hasCached = typeof CACHE.csvText === 'string' && CACHE.csvText.length > 0;
+  if (hasCached && Date.now() - CACHE.csvFetchedAt < CSV_TTL_MS) {
+    return { text: CACHE.csvText, cached: true, stale: false };
   }
 
-  const response = await fetch(CSV_HISTORY_URL, {
-    method: 'GET',
-    headers: { Accept: 'text/csv,text/plain;q=0.9,*/*;q=0.8' },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  });
-  if (!response.ok) throw new Error(`csv_upstream_http_${response.status}`);
+  try {
+    const response = await fetch(CSV_HISTORY_URL, {
+      method: 'GET',
+      headers: { Accept: 'text/csv,text/plain;q=0.9,*/*;q=0.8' },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    });
+    if (!response.ok) throw new Error(`csv_upstream_http_${response.status}`);
 
-  const contentType = response.headers.get('content-type') || '';
-  const declaredLength = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declaredLength) && declaredLength > CSV_MAX_CHARS) {
-    throw new Error('csv_upstream_invalid_response');
-  }
-  const text = await response.text();
-  if (!text || text.length > CSV_MAX_CHARS ||
-      contentType.includes('text/html') || text.trimStart().startsWith('<')) {
-    throw new Error('csv_upstream_invalid_response');
-  }
-  const header = text.slice(0, 1000);
-  if (!/round|ltEpsd|drwNo|회차/i.test(header) || !text.includes('\n')) {
-    throw new Error('csv_upstream_invalid_format');
-  }
+    const contentType = response.headers.get('content-type') || '';
+    const declaredLength = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declaredLength) && declaredLength > CSV_MAX_CHARS) {
+      throw new Error('csv_upstream_invalid_response');
+    }
+    const text = await response.text();
+    if (!text || text.length > CSV_MAX_CHARS ||
+        contentType.includes('text/html') || text.trimStart().startsWith('<')) {
+      throw new Error('csv_upstream_invalid_response');
+    }
+    const header = text.slice(0, 1000);
+    if (!/round|ltEpsd|drwNo|회차/i.test(header) || !text.includes('\\n')) {
+      throw new Error('csv_upstream_invalid_format');
+    }
 
-  CACHE.csvText = text;
-  CACHE.csvFetchedAt = Date.now();
-  return { text, cached: false };
+    CACHE.csvText = text;
+    CACHE.csvFetchedAt = Date.now();
+    return { text, cached: false, stale: false };
+  } catch (error) {
+    // During a temporary outage, serve only the last previously validated CSV.
+    // The stale marker and short cache lifetime prevent it being mistaken for fresh data.
+    if (hasCached) {
+      return {
+        text: CACHE.csvText,
+        cached: true,
+        stale: true,
+        warning: 'csv_upstream_unavailable'
+      };
+    }
+    throw error;
+  }
 }
 
 async function getOfficialLatest() {
@@ -248,10 +295,7 @@ async function getHistory() {
   for (const sourceUrl of HISTORY_SOURCES) {
     try {
       const payload = await fetchJson(sourceUrl);
-      const draws = extractHistory(payload);
-      if (draws.length < HISTORY_MINIMUM_ROUNDS || !isContinuousHistory(draws)) {
-        throw new Error('history_integrity_check_failed');
-      }
+      const draws = validateHistory(payload);
 
       const source = sourceUrl.includes('raw.githubusercontent.com')
         ? 'GitHub raw history mirror'
@@ -336,7 +380,12 @@ async function handler(req, res) {
     if (kind === 'csv') {
       const result = await getCsvHistory();
       res.setHeader('X-Lotto-Source', 'Cashlogy CSV proxy');
-      return sendText(res, 200, result.text, 'text/csv; charset=utf-8', 'public, s-maxage=21600, stale-while-revalidate=86400');
+      res.setHeader('X-Lotto-Cache', result.cached ? 'HIT' : 'MISS');
+      if (result.stale) res.setHeader('X-Lotto-Stale', 'true');
+      const cacheControl = result.stale
+        ? 'public, s-maxage=60, stale-while-revalidate=300'
+        : 'public, s-maxage=21600, stale-while-revalidate=86400';
+      return sendText(res, 200, result.text, 'text/csv; charset=utf-8', cacheControl);
     }
 
     if (kind === 'latest') {
@@ -399,7 +448,9 @@ module.exports.__test = {
   normalizeDate,
   normalizeDraw,
   extractOfficialLatest,
+  extractHistoryRows,
   extractHistory,
+  validateHistory,
   isContinuousHistory,
   getCsvHistory,
   fetchJson,
