@@ -4,7 +4,7 @@
   "private": true,
   "description": "LUCKY 645 module integrated into AUTO-ONE",
   "scripts": {
-    "check": "node --check api/lotto.js && for file in assets/*.js; do node --check \"$file\" || exit 1; done && node --test tests/*.test.cjs",
+    "check": "node --check api/lotto.js && node --check assets/app.js && node --check assets/data-source.js && node --check assets/draw-domain.js && node --check assets/export-utils.js && node --check assets/pension720.js && node --check assets/pension720-domain.js && node --check assets/research-history.js && node --check assets/research.js && node --check assets/storage-scope.js && node --test tests/*.test.cjs",
     "test": "node --test tests/*.test.cjs",
     "test:e2e": "playwright test"
   },
