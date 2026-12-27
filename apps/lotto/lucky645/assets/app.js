@@ -38,7 +38,7 @@ const CSV_FALLBACKS = Array.isArray(DATA_SOURCE_ENDPOINTS.csvHistory)
   ? DATA_SOURCE_ENDPOINTS.csvHistory
   : [DATA_SOURCE_ENDPOINTS.csvHistory];
 const dataSourceAdapter = window.Lucky645DataSource.createAdapter({ normalizeDraw });
-const { getJson, getText, isUnavailableLocalProxy, parseCsv } = dataSourceAdapter;
+const { getJson, getText, getLastTextResponseMeta, isUnavailableLocalProxy, parseCsv } = dataSourceAdapter;
 
 const CACHE_KEY = 'lucky645_draws_cache_v1';
 const SAVED_KEY = 'lucky645_saved';
@@ -810,6 +810,10 @@ async function refreshData(showToast = true) {
           const parsed = parseCsv(csv);
           const csvAudit = auditDraws(parsed);
           if (parsed.length >= 1000 && csvAudit.isContinuous) {
+            const csvResponseMeta = getLastTextResponseMeta();
+            if (csvResponseMeta?.stale) {
+              errors.push('CSV 보조 자료: 공급원 갱신에 실패해 오래된 프록시 캐시를 사용했습니다. 최신 판매액으로 단정하지 말고 다음 점검에서 재확인하세요.');
+            }
             parsed.forEach(draw => { draw.source = sourceLabel; });
             draws = mergeDraws(draws, parsed);
             historicalSource = historicalSource || sourceLabel;
