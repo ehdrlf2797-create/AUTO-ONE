@@ -250,7 +250,7 @@ async function getCsvHistory() {
       throw new Error('csv_upstream_invalid_response');
     }
     const header = text.slice(0, 1000);
-    if (!/round|ltEpsd|drwNo|회차/i.test(header) || !text.includes('\\n')) {
+    if (!/round|ltEpsd|drwNo|회차/i.test(header) || !text.includes('\n')) {
       throw new Error('csv_upstream_invalid_format');
     }
 
