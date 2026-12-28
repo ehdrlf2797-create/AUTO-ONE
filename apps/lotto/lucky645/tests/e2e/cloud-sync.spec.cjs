@@ -151,7 +151,7 @@ test('cloud sync fetches, merges and retains more than 1,000 saved combinations'
   const readOffsets = [];
   const writeBatchSizes = [];
 
-  await page.route(/\\.supabase\\.co\\//, async route => {
+  await page.route(/\.supabase\.co\//, async route => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
