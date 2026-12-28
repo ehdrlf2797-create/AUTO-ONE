@@ -134,6 +134,7 @@ for (const baseURL of urls) {
     });
 
     test('paginates large saved collections and filters favorites without rendering every row', async ({ page }) => {
+      test.skip(!baseURL.startsWith('http://127.0.0.1:4173'), 'Run new-branch pagination coverage against the current branch only.');
       test.setTimeout(90_000);
       const fixture = makeSavedFixture(123);
       await page.setViewportSize({ width: 390, height: 844 });
