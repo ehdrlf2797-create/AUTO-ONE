@@ -17,11 +17,11 @@ function extract(startMarker, endMarker) {
 }
 
 const importDependencies = [
-  extract('function sortNums(', '\nfunction normalizeSyncTimestamp('),
-  extract('function normalizeSyncTimestamp(', '\nfunction normalizeSavedEntry('),
-  extract('function normalizeSavedEntry(', '\nfunction normalizeSavedCheckRecord('),
-  extract('function normalizeSavedCheckRecord(', '\nfunction loadSavedCheckHistory('),
-  extract('function writeStorageTransaction(', '\nasync function importSavedBackup(file)')
+  'function sortNums(numbers) { return [...numbers].sort((a,b)=>a-b); }',
+  extract('function normalizeSyncTimestamp(', 'function normalizeSavedEntry('),
+  extract('function normalizeSavedEntry(', 'function normalizeSavedCheckRecord('),
+  extract('function normalizeSavedCheckRecord(', 'function loadSavedCheckHistory('),
+  extract('function writeStorageTransaction(', 'async function importSavedBackup(file)')
 ].join('\n');
 
 const importerSource = extract('async function importSavedBackup(file)', '\nfunction modeLabel(mode)');
