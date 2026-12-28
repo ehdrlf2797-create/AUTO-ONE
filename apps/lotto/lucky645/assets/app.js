@@ -53,6 +53,7 @@ const MAX_SIMULATION_HISTORY = 20;
 const AUTO_CHECK_KEY = 'lucky645_auto_check_meta_v1';
 const MAX_BACKUP_FILE_SIZE = 12 * 1024 * 1024;
 const MAX_SAVED_ENTRIES = 10000;
+const SAVED_PAGE_SIZE = 50;
 const MAX_SAVED_BACKUP_ENTRIES = MAX_SAVED_ENTRIES;
 const MAX_SAVED_BACKUP_CHECK_HISTORY = 50000;
 const SUPABASE_URL = 'https://absljxjxrrhmswhpthol.supabase.co';
@@ -114,6 +115,7 @@ let savedCheckHistory = loadSavedCheckHistory();
 let autoCheckMeta = loadAutoCheckMeta();
 let savedBacktestResult = null;
 let savedFilter = 'all';
+let savedPage = 0;
 let statsWeightPeriod = 'all';
 let syncMeta = loadSyncMeta();
 let historyPage = 0;
@@ -2109,21 +2111,67 @@ function renderDrawCheck(draw) {
 }
 
 function renderSaved() {
-  saved = Array.isArray(saved) ? saved.map(normalizeSavedEntry).filter(Boolean) : [];
-  $('savedCount').textContent = `${saved.length} 조합 · 즐겨찾기 ${saved.filter(entry=>entry.favorite).length}`;
+  // Entries are normalized when loaded, imported, or merged from cloud. Avoid re-validating
+  // the entire collection every time a favorite or page button is clicked.
+  if (!Array.isArray(saved)) saved = [];
+  let favoriteCount = 0;
+  for (const entry of saved) if (entry.favorite) favoriteCount++;
+  $('savedCount').textContent = `${saved.length} 조합 · 즐겨찾기 ${favoriteCount}`;
   document.querySelectorAll('[data-saved-filter]').forEach(button=>button.classList.toggle('active',button.dataset.savedFilter===savedFilter));
-  const visible = saved.map((entry,index)=>({entry,index})).filter(item=>savedFilter!=='favorites'||item.entry.favorite);
-  if (!visible.length) {
+
+  const filteredCount = savedFilter === 'favorites' ? favoriteCount : saved.length;
+  if (!filteredCount) {
+    savedPage = 0;
     $('savedList').innerHTML = saved.length
       ? '<div class="empty">즐겨찾기한 조합이 없습니다.<br>별표 버튼으로 마음에 드는 조합을 등록해 주세요.</div>'
       : '<div class="empty">아직 저장된 번호가 없습니다.<br>번호 추천 페이지에서 마음에 드는 조합을 저장해 주세요.</div>';
     return;
   }
-  $('savedList').innerHTML = `<div class="result-list">${visible.map(({entry,index})=>{
-    const numbers = entry.numbers;
-    const compare = compareNumbers(numbers,latest);
-    return `<div class="result-row"><div style="min-width:0"><div class="small-label">${escapeHtml(entry.date || '')} · ${modeLabel(entry.mode)}</div><div class="result-balls" style="margin-top:8px">${numbers.map(n=>ball(n,true)).join('')}</div><div class="small-label" style="margin-top:7px">최신 ${latest.round}회 기준: ${compare.rank} · ${compare.matched.length}개 일치${compare.bonusMatch?' · 보너스 일치':''}</div></div><div class="result-actions"><button class="mini-btn favorite-btn ${entry.favorite?'active':''}" data-favorite-saved="${index}" aria-label="즐겨찾기 ${entry.favorite?'해제':'추가'}">${entry.favorite?'★':'☆'}</button><button class="mini-btn" data-copy-saved="${index}">복사</button><button class="mini-btn" data-delete-saved="${index}">삭제</button></div></div>`;
-  }).join('')}</div>`;
+
+  const pageCount = Math.max(1, Math.ceil(filteredCount / SAVED_PAGE_SIZE));
+  savedPage = Math.max(0, Math.min(savedPage, pageCount - 1));
+  const start = savedPage * SAVED_PAGE_SIZE;
+  const end = Math.min(filteredCount, start + SAVED_PAGE_SIZE);
+  const rows = [];
+  let filteredIndex = 0;
+  for (let index = 0; index < saved.length && filteredIndex < end; index++) {
+    const entry = saved[index];
+    if (savedFilter === 'favorites' && !entry.favorite) continue;
+    if (filteredIndex >= start) {
+      const numbers = entry.numbers;
+      const compare = compareNumbers(numbers, latest);
+      rows.push(
+        '<div class="result-row"><div style="min-width:0"><div class="small-label">' +
+        escapeHtml(entry.date || '') + ' · ' + modeLabel(entry.mode) +
+        '</div><div class="result-balls" style="margin-top:8px">' +
+        numbers.map(number => ball(number, true)).join('') +
+        '</div><div class="small-label" style="margin-top:7px">최신 ' +
+        latest.round + '회 기준: ' + compare.rank + ' · ' + compare.matched.length +
+        '개 일치' + (compare.bonusMatch ? ' · 보너스 일치' : '') +
+        '</div></div><div class="result-actions"><button class="mini-btn favorite-btn ' +
+        (entry.favorite ? 'active' : '') + '" data-favorite-saved="' + index +
+        '" aria-label="즐겨찾기 ' + (entry.favorite ? '해제' : '추가') + '">' +
+        (entry.favorite ? '★' : '☆') + '</button><button class="mini-btn" data-copy-saved="' +
+        index + '">복사</button><button class="mini-btn" data-delete-saved="' +
+        index + '">삭제</button></div></div>'
+      );
+    }
+    filteredIndex++;
+  }
+
+  const pagination = pageCount > 1
+    ? '<nav class="saved-pagination" aria-label="저장 조합 페이지 이동">' +
+      '<span>' + formatNumber(start + 1) + '–' + formatNumber(end) + ' / ' +
+      formatNumber(filteredCount) + '개 · ' + SAVED_PAGE_SIZE + '개씩 표시</span>' +
+      '<div class="saved-pagination-actions"><button type="button" class="mini-btn" data-saved-page="' +
+      (savedPage - 1) + '"' + (savedPage === 0 ? ' disabled' : '') +
+      '>이전</button><span class="small-label">' + formatNumber(savedPage + 1) +
+      ' / ' + formatNumber(pageCount) + ' 페이지</span><button type="button" class="mini-btn" data-saved-page="' +
+      (savedPage + 1) + '"' + (savedPage >= pageCount - 1 ? ' disabled' : '') +
+      '>다음</button></div></nav>'
+    : '';
+
+  $('savedList').innerHTML = '<div class="result-list">' + rows.join('') + '</div>' + pagination;
 }
 
 function toggleSavedFavorite(index) {
@@ -3687,7 +3735,7 @@ function bindEvents() {
     if (save) saveCombination(generated[Number(save.dataset.saveResult)],generatedMode);
     if (copy) copyNumbers(generated[Number(copy.dataset.copyResult)]);
   });
-  document.querySelectorAll('[data-saved-filter]').forEach(button=>button.addEventListener('click',()=>{savedFilter=button.dataset.savedFilter;renderSaved();}));
+  document.querySelectorAll('[data-saved-filter]').forEach(button=>button.addEventListener('click',()=>{savedFilter=button.dataset.savedFilter;savedPage=0;renderSaved();}));
   $('exportSavedBtn').addEventListener('click',exportSavedBackup);
   $('importSavedBtn').addEventListener('click',()=>$('savedImportFile').click());
   $('exportSavedCheckCsvBtn').addEventListener('click',exportSavedCheckHistory);
@@ -3698,6 +3746,15 @@ function bindEvents() {
   $('savedBacktestRange').addEventListener('change',()=>{ if(savedBacktestResult) runSavedBacktest(); });
   $('savedImportFile').addEventListener('change',event=>{const file=event.target.files?.[0];importSavedBackup(file);event.target.value='';});
   $('savedList').addEventListener('click',event=>{
+    const pageButton=event.target.closest('[data-saved-page]');
+    if (pageButton) {
+      const nextPage=Number(pageButton.dataset.savedPage);
+      if (Number.isInteger(nextPage) && nextPage>=0) {
+        savedPage=nextPage;
+        renderSaved();
+      }
+      return;
+    }
     const remove=event.target.closest('[data-delete-saved]');
     const copy=event.target.closest('[data-copy-saved]');
     const favorite=event.target.closest('[data-favorite-saved]');
