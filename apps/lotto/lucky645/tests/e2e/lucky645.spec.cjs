@@ -177,7 +177,7 @@ for (const baseURL of urls) {
       await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
       await page.locator('#mobileNav button[data-page="saved"]').click();
       const list = page.locator('#savedList');
-      await expect(page.locator('#savedCount')).toContainText('10,000 조합');
+      await expect(page.locator('#savedCount')).toContainText('10000 조합');
       await expect(list.locator('.result-row')).toHaveCount(50);
       await expect(list.locator('.saved-pagination')).toContainText('1 / 200 페이지');
 
@@ -190,7 +190,7 @@ for (const baseURL of urls) {
       await expect(list.locator('.saved-pagination')).toContainText('2 / 200 페이지');
 
       await page.locator('[data-saved-filter="favorites"]').click();
-      await expect(page.locator('#savedCount')).toContainText('즐겨찾기 3,334');
+      await expect(page.locator('#savedCount')).toContainText('즐겨찾기 3334');
       await expect(list.locator('.result-row')).toHaveCount(50);
       await expect(list.locator('.saved-pagination')).toContainText('1 / 67 페이지');
 
