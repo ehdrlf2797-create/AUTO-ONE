@@ -175,7 +175,9 @@ test('data-source adapter enforces fetch options, timeout cleanup and response v
         ok:false,status:503,headers:{get:()=> 'application/json'},text:async()=>'unavailable'
       };
       if (url.endsWith('/text')) return {
-        ok:true,status:200,headers:{get:()=> 'text/csv'},text:async()=>'round,date\n1,2026-01-01'
+        ok:true,status:200,
+        headers:{get:name=>name==='x-lotto-stale'?'true':(name==='x-lotto-cache'?'HIT':(name==='content-type'?'text/csv':null))},
+        text:async()=>'round,date\n1,2026-01-01'
       };
       if (url.endsWith('/large-json') || url.endsWith('/large-text')) return {
         ok:true,status:200,
@@ -194,6 +196,10 @@ test('data-source adapter enforces fetch options, timeout cleanup and response v
   const adapter=context.Lucky645DataSource.createAdapter({maxJsonChars:64,maxTextChars:64});
   assert.deepEqual(JSON.parse(JSON.stringify(await adapter.getJson('/ok',321))),{ok:true});
   assert.equal(await adapter.getText('/text',654),'round,date\n1,2026-01-01');
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(adapter.getLastTextResponseMeta())),
+    {url:'/text',status:200,contentType:'text/csv',cache:'HIT',stale:true}
+  );
   const firstFetch = calls.find(call=>call.url==='/ok');
   assert.ok(firstFetch,'the JSON endpoint must be requested');
   assert.equal(firstFetch.options.credentials,'omit');
@@ -208,6 +214,16 @@ test('data-source adapter enforces fetch options, timeout cleanup and response v
   await assert.rejects(adapter.getText('/large-text'),/텍스트 응답 크기가 허용 한도를 초과/);
   assert.equal(adapter.isUnavailableLocalProxy('/api/lotto?type=all',new Error('HTTP 404')),true);
   assert.equal(adapter.isUnavailableLocalProxy('https://example.invalid',new Error('HTTP 404')),false);
+});
+
+test('refresh warns when CSV enrichment uses a stale server proxy snapshot', () => {
+  const start = app.indexOf('async function refreshData(showToast = true)');
+  const end = app.indexOf('\nfunction updateTopStats()', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const refresh = app.slice(start, end);
+  assert.match(refresh, /getLastTextResponseMeta\(\)/);
+  assert.match(refresh, /오래된 프록시 캐시를 사용했습니다/);
 });
 
 test('data-source CSV parser handles BOM, quoted commas and doubled quotes', () => {
@@ -304,8 +320,8 @@ test('static assets use explicit cache versions and load shared modules before a
   assert.ok(html.includes('<link rel="stylesheet" href="/assets/app.css?v=20261123-sales-payout-ui-1" />'));
   assert.ok(html.includes('<script defer src="/assets/storage-scope.js?v=20261124-storage-scope-1"></script>'));
   assert.ok(html.includes('<script defer src="/assets/export-utils.js?v=20261124-export-utils-1"></script>'));
-  assert.ok(html.includes('<script defer src="/assets/data-source.js?v=20261125-data-source-1"></script>'));
-  assert.ok(html.includes('<script defer src="/assets/app.js?v=20261129-saved-check-validation-1"></script>'));
+  assert.ok(html.includes('<script defer src="/assets/data-source.js?v=20261228-stale-cache-2"></script>'));
+  assert.ok(html.includes('<script defer src="/assets/app.js?v=20261228-stale-cache-warning-2"></script>'));
   for (const modulePath of ['/assets/storage-scope.js','/assets/export-utils.js','/assets/data-source.js']) {
     assert.ok(html.indexOf(modulePath) < html.indexOf('/assets/app.js'),
       modulePath+' must load before the app entry point');

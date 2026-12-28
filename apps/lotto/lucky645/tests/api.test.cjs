@@ -6,7 +6,9 @@ const assert = require('node:assert/strict');
 const {
   normalizeDraw,
   extractOfficialLatest,
+  extractHistoryRows,
   extractHistory,
+  validateHistory,
   isContinuousHistory,
   fetchJson,
   JSON_MAX_CHARS
@@ -67,6 +69,34 @@ test('history integrity rejects gaps and duplicate rounds', () => {
   const two = normalizeDraw({...officialRound, ltEpsd:2});
   assert.equal(isContinuousHistory([one, {...two, round:3}]), false);
   assert.equal(isContinuousHistory([one, one]), false);
+});
+
+test('supports known cumulative history response envelopes', () => {
+  const one = {...officialRound, ltEpsd: 1};
+  const two = {...officialRound, ltEpsd: 2};
+  const history = validateHistory({data: {list: [two, one]}}, 2);
+
+  assert.deepEqual(extractHistoryRows({data: {list: [two, one]}}), [two, one]);
+  assert.deepEqual(history.map(row => row.round), [1, 2]);
+  assert.deepEqual(extractHistory({results: [two, one]}).map(row => row.round), [1, 2]);
+});
+
+test('rejects invalid rows instead of silently accepting a filtered continuous history', () => {
+  const one = {...officialRound, ltEpsd: 1};
+  const invalidTwo = {...officialRound, ltEpsd: 2, tm1WnNo: 46};
+  const three = {...officialRound, ltEpsd: 3};
+
+  assert.deepEqual(extractHistory([one, invalidTwo, three]).map(row => row.round), [1, 3]);
+  assert.throws(() => validateHistory([one, invalidTwo, three], 2), /history_invalid_rows_1/);
+});
+
+test('rejects unknown history schemas, gaps, and duplicate rounds', () => {
+  const one = {...officialRound, ltEpsd: 1};
+  const two = {...officialRound, ltEpsd: 2};
+
+  assert.throws(() => validateHistory({records: [one, two]}, 1), /history_schema_invalid/);
+  assert.throws(() => validateHistory([one, {...two, ltEpsd: 3}], 2), /history_integrity_check_failed/);
+  assert.throws(() => validateHistory([one, one], 2), /history_integrity_check_failed/);
 });
 
 test('validates calendar dates and still allows missing optional dates', () => {
@@ -259,5 +289,45 @@ test('CSV endpoint proxies history text with safe content headers and caching', 
     assert.equal(response.body, csv);
   } finally {
     global.fetch = originalFetch;
+  }
+});
+
+
+test('serves the last known-good CSV snapshot with an explicit stale marker on upstream failure', async () => {
+  const handler = require('../api/lotto.js');
+  const cache = globalThis.__LUCKY645_API_CACHE;
+  const originalCache = { csvText: cache.csvText, csvFetchedAt: cache.csvFetchedAt };
+  const originalFetch = global.fetch;
+  const cachedCsv = [
+    'round,date,n1,n2,n3,n4,n5,n6,bonus',
+    '1,2002-12-07,10,23,29,33,37,40,16',
+    ''
+  ].join('\n');
+
+  cache.csvText = cachedCsv;
+  cache.csvFetchedAt = Date.now() - (7 * 60 * 60 * 1000);
+  global.fetch = async () => ({
+    ok: false,
+    status: 503,
+    headers: { get: () => null }
+  });
+
+  try {
+    const response = {
+      headers: {},
+      setHeader(name, value) { this.headers[name] = value; },
+      end(body) { this.body = body; }
+    };
+    await handler({ method: 'GET', url: '/api/lotto?type=csv', query: { type: 'csv' } }, response);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers['X-Lotto-Cache'], 'HIT');
+    assert.equal(response.headers['X-Lotto-Stale'], 'true');
+    assert.match(response.headers['Cache-Control'], /s-maxage=60/);
+    assert.equal(response.body, cachedCsv);
+  } finally {
+    global.fetch = originalFetch;
+    cache.csvText = originalCache.csvText;
+    cache.csvFetchedAt = originalCache.csvFetchedAt;
   }
 });
