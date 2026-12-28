@@ -7,6 +7,29 @@ const urls = (process.env.LUCKY645_URLS || 'https://auto-one-lucky645.vercel.app
   .map(value => value.trim())
   .filter(Boolean);
 
+function makeSavedFixture(count) {
+  const combinations = [];
+  function build(prefix, next) {
+    if (combinations.length >= count) return;
+    if (prefix.length === 6) {
+      combinations.push(prefix);
+      return;
+    }
+    for (let number = next; number <= 45 && combinations.length < count; number++) {
+      build([...prefix, number], number + 1);
+    }
+  }
+  build([], 1);
+  return combinations.map((numbers, index) => ({
+    id: 'saved-fixture-' + index,
+    numbers,
+    mode: 'random',
+    date: '2026-12-28',
+    favorite: index % 3 === 0,
+    syncUpdatedAt: '2026-12-28T00:00:00.000Z'
+  }));
+}
+
 for (const baseURL of urls) {
   test.describe(`LUCKY 645 live smoke: ${baseURL}`, () => {
     test('loads the app shell and all nine navigation destinations', async ({ page }) => {
@@ -108,6 +131,36 @@ for (const baseURL of urls) {
       await expect(page.locator('#simulationProfileSelect')).toBeEnabled();
       expect(await page.locator('#simulationProfileSelect').inputValue()).toBe(profiles[0].id);
       await expect(page.locator('#simulationDrawCount')).toHaveText('1,000');
+    });
+
+    test('paginates large saved collections and filters favorites without rendering every row', async ({ page }) => {
+      test.setTimeout(90_000);
+      const fixture = makeSavedFixture(123);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(rows => {
+        localStorage.setItem('lucky645_saved::local', JSON.stringify(rows));
+      }, fixture);
+      await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
+      await page.locator('#mobileNav button[data-page="saved"]').click();
+
+      const list = page.locator('#savedList');
+      await expect(page.locator('#savedCount')).toContainText('123 조합');
+      await expect(list.locator('.result-row')).toHaveCount(50);
+      await expect(list.locator('.saved-pagination')).toContainText('1 / 3 페이지');
+
+      await list.locator('[data-saved-page="1"]').click();
+      await expect(list.locator('.result-row')).toHaveCount(50);
+      await expect(list.locator('.saved-pagination')).toContainText('2 / 3 페이지');
+
+      await list.locator('[data-saved-page="2"]').click();
+      await expect(list.locator('.result-row')).toHaveCount(23);
+      await expect(list.locator('.saved-pagination')).toContainText('3 / 3 페이지');
+
+      await page.locator('[data-saved-filter="favorites"]').click();
+      await expect(list.locator('.result-row')).toHaveCount(41);
+      await expect(list.locator('.saved-pagination')).toHaveCount(0);
+      await expect(page.locator('#savedCount')).toContainText('즐겨찾기 41');
+      await expect(list.locator('[data-favorite-saved]').first()).toBeVisible();
     });
 
     test('opens research and simulation sections without a navigation error', async ({ page }) => {
