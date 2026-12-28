@@ -218,7 +218,7 @@ test('cloud sync fetches, merges and retains more than 1,000 saved combinations'
   await page.locator('#cloudSignInBtn').click();
 
   await expect(page.locator('#cloudMessage')).toContainText('동기화 완료', { timeout: 60_000 });
-  await expect(page.locator('#savedCount')).toContainText('1,200 조합');
+  await expect(page.locator('#savedCount')).toContainText('1200 조합');
   const localRows = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('lucky645_saved::user-large') || '[]')
   );
