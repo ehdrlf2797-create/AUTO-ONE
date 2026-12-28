@@ -528,3 +528,29 @@ td{color:#e0e8f0}
 /* Link to the separate pension lottery module */
 .pension-link{white-space:nowrap;text-decoration:none}
 @media(max-width:760px){.pension-link{padding:8px 9px;font-size:9px}}
+
+
+/* Keep large saved collections responsive on phones and smaller screens. */
+.saved-pagination{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  margin-top:14px;
+  padding-top:12px;
+  border-top:1px solid var(--line);
+}
+.saved-pagination>span{
+  color:var(--muted);
+  font-size:11px;
+}
+.saved-pagination-actions{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.saved-pagination .mini-btn:disabled{
+  opacity:.4;
+  cursor:not-allowed;
+}

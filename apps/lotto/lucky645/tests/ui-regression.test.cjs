@@ -317,11 +317,11 @@ test('HTML element IDs are unique and every app.js DOM lookup exists', () => {
 });
 
 test('static assets use explicit cache versions and load shared modules before app.js', () => {
-  assert.ok(html.includes('<link rel="stylesheet" href="/assets/app.css?v=20261123-sales-payout-ui-1" />'));
+  assert.ok(html.includes('<link rel="stylesheet" href="/assets/app.css?v=20261228-saved-list-pagination-1" />'));
   assert.ok(html.includes('<script defer src="/assets/storage-scope.js?v=20261124-storage-scope-1"></script>'));
   assert.ok(html.includes('<script defer src="/assets/export-utils.js?v=20261124-export-utils-1"></script>'));
   assert.ok(html.includes('<script defer src="/assets/data-source.js?v=20261228-stale-cache-2"></script>'));
-  assert.ok(html.includes('<script defer src="/assets/app.js?v=20261228-stale-cache-warning-2"></script>'));
+  assert.ok(html.includes('<script defer src="/assets/app.js?v=20261228-saved-list-pagination-1"></script>'));
   for (const modulePath of ['/assets/storage-scope.js','/assets/export-utils.js','/assets/data-source.js']) {
     assert.ok(html.indexOf(modulePath) < html.indexOf('/assets/app.js'),
       modulePath+' must load before the app entry point');
@@ -508,7 +508,7 @@ test('research lab includes randomized tournament and run-history comparison sur
 
 test('cloud sync panel exposes status, counts, retry and backup management', () => {
   assert.match(html, /id="cloudSyncDetails"/);
-  assert.ok(html.includes('app.css?v=20261123-sales-payout-ui-1'));
+  assert.ok(html.includes('app.css?v=20261228-saved-list-pagination-1'));
   assert.match(html, /id="cloudSyncNowBtn"/);
   assert.match(app, /lastSuccessAt/);
   assert.match(app, /uploaded/);
