@@ -10,7 +10,7 @@ const appSource = fs.readFileSync(path.join(__dirname, '../assets/app.js'), 'utf
 
 function extract(startMarker, endMarker) {
   const start = appSource.indexOf(startMarker);
-  const end = appSource.indexOf(endMarker, start);
+  const end = appSource.indexOf(endMarker.replace(/^\n+/, ''), start);
   assert.notEqual(start, -1, 'missing source marker: ' + startMarker);
   assert.ok(end > start, 'missing source end marker: ' + endMarker);
   return appSource.slice(start, end);
@@ -196,9 +196,9 @@ test('recovery import rolls back already-written keys when browser storage quota
 
 test('cloud upsert stops before the next batch when the active account changes mid-request', async () => {
   const upsertStart = appSource.indexOf('async function cloudUpsert(');
-  const upsertEnd = appSource.indexOf('\nasync function performCloudSync()', upsertStart);
+  const upsertEnd = appSource.indexOf('async function performCloudSync()', upsertStart);
   const guardStart = appSource.indexOf('function assertCloudSyncSession(');
-  const guardEnd = appSource.indexOf('\nasync function performCloudSync()', guardStart);
+  const guardEnd = appSource.indexOf('async function performCloudSync()', guardStart);
   assert.ok(upsertStart >= 0 && upsertEnd > upsertStart);
   assert.ok(guardStart >= 0 && guardEnd > guardStart);
 
