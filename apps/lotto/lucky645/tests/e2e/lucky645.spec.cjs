@@ -164,6 +164,42 @@ for (const baseURL of urls) {
       await expect(list.locator('[data-favorite-saved]').first()).toBeVisible();
     });
 
+    test('keeps a 10,000-entry saved collection responsive on mobile', async ({ page }) => {
+      test.skip(!baseURL.startsWith('http://127.0.0.1:4173'), 'Run the 10,000-entry load test against the current branch only.');
+      test.setTimeout(90_000);
+      const fixture = makeSavedFixture(10_000);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(rows => {
+        localStorage.setItem('lucky645_saved::local', JSON.stringify(rows));
+      }, fixture);
+
+      const navigationStart = Date.now();
+      await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
+      await page.locator('#mobileNav button[data-page="saved"]').click();
+      const list = page.locator('#savedList');
+      await expect(page.locator('#savedCount')).toContainText('10000 조합');
+      await expect(list.locator('.result-row')).toHaveCount(50);
+      await expect(list.locator('.saved-pagination')).toContainText('1 / 200 페이지');
+
+      const firstPageRenderMs = Date.now() - navigationStart;
+      console.log('10,000-entry saved list first-page render: ' + firstPageRenderMs + 'ms');
+      expect(firstPageRenderMs, '10,000 saved rows must not block mobile rendering excessively').toBeLessThan(10_000);
+
+      await list.locator('[data-saved-page="1"]').click();
+      await expect(list.locator('.result-row')).toHaveCount(50);
+      await expect(list.locator('.saved-pagination')).toContainText('2 / 200 페이지');
+
+      await page.locator('[data-saved-filter="favorites"]').click();
+      await expect(page.locator('#savedCount')).toContainText('즐겨찾기 3334');
+      await expect(list.locator('.result-row')).toHaveCount(50);
+      await expect(list.locator('.saved-pagination')).toContainText('1 / 67 페이지');
+
+      const persistedCount = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('lucky645_saved::local') || '[]').length
+      );
+      expect(persistedCount).toBe(10_000);
+    });
+
     test('opens research and simulation sections without a navigation error', async ({ page }) => {
       await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
       for (const target of ['simulation', 'research', 'analytics', 'saved', 'checker', 'history']) {
